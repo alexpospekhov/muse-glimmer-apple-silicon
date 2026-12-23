@@ -1,0 +1,108 @@
+{
+  "arms": [
+    "base",
+    "skip_ffn32",
+    "skip_block34",
+    "skip_att44",
+    "skip_ffn51"
+  ],
+  "shape": [
+    2,
+    5,
+    63,
+    202048
+  ],
+  "source": "64a87b63488871c6da01a6efad3d234c21fbd227360eb0170998e9e6e498a20a",
+  "results": [
+    {
+      "gain": "direct",
+      "arm": "base",
+      "matches": 63,
+      "mean": 0.0,
+      "p95": 0.0,
+      "worst": 0.0,
+      "labelHits": 39
+    },
+    {
+      "gain": "direct",
+      "arm": "skip_ffn32",
+      "matches": 60,
+      "mean": 0.0412510700780761,
+      "p95": 0.21248271419520848,
+      "worst": 0.3081232246657889,
+      "labelHits": 40
+    },
+    {
+      "gain": "direct",
+      "arm": "skip_block34",
+      "matches": 58,
+      "mean": 0.06454489780690223,
+      "p95": 0.23529517519494555,
+      "worst": 0.45160370861019233,
+      "labelHits": 37
+    },
+    {
+      "gain": "direct",
+      "arm": "skip_att44",
+      "matches": 61,
+      "mean": 0.015304532915875475,
+      "p95": 0.06483201690863959,
+      "worst": 0.261232643095041,
+      "labelHits": 37
+    },
+    {
+      "gain": "direct",
+      "arm": "skip_ffn51",
+      "matches": 60,
+      "mean": 0.231264507668341,
+      "p95": 0.7089628023999751,
+      "worst": 1.4242727759305276,
+      "labelHits": 40
+    },
+    {
+      "gain": "centered",
+      "arm": "base",
+      "matches": 63,
+      "mean": 0.0,
+      "p95": 0.0,
+      "worst": 0.0,
+      "labelHits": 38
+    },
+    {
+      "gain": "centered",
+      "arm": "skip_ffn32",
+      "matches": 56,
+      "mean": 0.04028985331047871,
+      "p95": 0.1854212378964734,
+      "worst": 0.35750731975341965,
+      "labelHits": 38
+    },
+    {
+      "gain": "centered",
+      "arm": "skip_block34",
+      "matches": 58,
+      "mean": 0.06520370890441851,
+      "p95": 0.22369475079317896,
+      "worst": 0.38484935094633044,
+      "labelHits": 38
+    },
+    {
+      "gain": "centered",
+      "arm": "skip_att44",
+      "matches": 60,
+      "mean": 0.014620221136308936,
+      "p95": 0.062213033482639006,
+      "worst": 0.214865335474457,
+      "labelHits": 37
+    },
+    {
+      "gain": "centered",
+      "arm": "skip_ffn51",
+      "matches": 59,
+      "mean": 0.23211567287088072,
+      "p95": 0.6942209524700239,
+      "worst": 1.3288687217978312,
+      "labelHits": 39
+    }
+  ]
+}

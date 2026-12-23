@@ -1,0 +1,1701 @@
+{
+  "cloudflare-workers-ai": {
+    "@cf/cloudflare/clef": {
+      "api": "cloudflare-workers-ai-system-one",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+      "compat": {
+        "imageInput": "images"
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.24,
+        "output": 0
+      },
+      "id": "@cf/cloudflare/clef",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Clef",
+      "provider": "cloudflare-workers-ai",
+      "type": "classifier"
+    },
+    "@cf/cloudflare/clef-flash": {
+      "api": "cloudflare-workers-ai-system-one",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+      "compat": {
+        "imageInput": "images"
+      },
+      "contextWindow": 24576,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.038,
+        "output": 0
+      },
+      "id": "@cf/cloudflare/clef-flash",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Clef Flash",
+      "provider": "cloudflare-workers-ai",
+      "type": "classifier"
+    },
+    "@cf/cloudflare/clef-omni": {
+      "api": "cloudflare-workers-ai-system-one",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+      "compat": {
+        "imageInput": "images"
+      },
+      "contextWindow": 64000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.15,
+        "output": 0
+      },
+      "id": "@cf/cloudflare/clef-omni",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Clef Omni",
+      "provider": "cloudflare-workers-ai",
+      "type": "classifier"
+    },
+    "typesafe/jev": {
+      "api": "cloudflare-workers-ai-system-one",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+      "compat": {
+        "imageInput": "assets"
+      },
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe/jev",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Jev",
+      "provider": "cloudflare-workers-ai",
+      "type": "classifier"
+    },
+    "typesafe/jev-1.14.0": {
+      "api": "cloudflare-workers-ai-system-one",
+      "baseUrl": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai",
+      "compat": {
+        "imageInput": "assets"
+      },
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe/jev-1.14.0",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Jev 1.14",
+      "provider": "cloudflare-workers-ai",
+      "type": "classifier"
+    }
+  },
+  "github-copilot": {
+    "microsoft-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://api.individual.githubcopilot.com",
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "headers": {
+        "Copilot-Integration-Id": "vscode-chat",
+        "Editor-Plugin-Version": "copilot-chat/0.35.0",
+        "Editor-Version": "vscode/1.107.0",
+        "User-Agent": "GitHubCopilotChat/0.35.0"
+      },
+      "id": "microsoft-decision-1",
+      "input": [
+        "text"
+      ],
+      "name": "Microsoft-Decision-1",
+      "provider": "github-copilot",
+      "type": "classifier"
+    }
+  },
+  "openai": {
+    "gpt-6-luna": {
+      "api": "openai-decisions",
+      "baseUrl": "https://api.openai.com/v1",
+      "contextWindow": 922000,
+      "cost": {
+        "cacheRead": 0.1,
+        "cacheWrite": 0.1,
+        "input": 0.1,
+        "output": 0,
+        "tiers": [
+          {
+            "cacheRead": 0.2,
+            "cacheWrite": 0.2,
+            "input": 0.2,
+            "inputTokensAbove": 272000,
+            "output": 0
+          }
+        ]
+      },
+      "id": "gpt-6-luna",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "GPT-6 Luna",
+      "provider": "openai",
+      "type": "classifier"
+    }
+  },
+  "opencode": {
+    "jev-1.13": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://opencode.ai/inference/systemone/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "jev-1.13",
+      "input": [
+        "text"
+      ],
+      "name": "Jev 1.13",
+      "provider": "opencode",
+      "type": "classifier"
+    },
+    "jev-1.13-free": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://opencode.ai/inference/systemone/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "jev-1.13-free",
+      "input": [
+        "text"
+      ],
+      "name": "Jev 1.13 Free",
+      "provider": "opencode",
+      "type": "classifier"
+    }
+  },
+  "openrouter": {
+    "~liquid/d1-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "~liquid/d1-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1 Latest",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "~liquid/d1-ultra-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "~liquid/d1-ultra-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1-ultra Latest",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "~perplexity/pplx-decider-flash-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "~perplexity/pplx-decider-flash-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider Flash Latest",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "~perplexity/pplx-decider-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "~perplexity/pplx-decider-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider Latest",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "~typesafe/jev-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "~typesafe/jev-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "TypeSafe: Jev Latest",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "baseten/elephant-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.035,
+        "output": 0
+      },
+      "id": "baseten/elephant-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Baseten: Elephant 1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "baseten/joey-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "baseten/joey-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Baseten: Joey 1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "baseten/mammoth-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "baseten/mammoth-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Baseten: Mammoth 1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "cloudflare/clairic": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "cloudflare/clairic",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Cloudflare: Clairic",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "cloudflare/clef": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65537,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.192,
+        "output": 0
+      },
+      "id": "cloudflare/clef",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Cloudflare: Clef",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "cloudflare/clef-flash": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 24576,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.019,
+        "output": 0
+      },
+      "id": "cloudflare/clef-flash",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Cloudflare: Clef Flash",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "cloudflare/clef-omni": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.15,
+        "output": 0
+      },
+      "id": "cloudflare/clef-omni",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Cloudflare: Clef Omni",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "google/gemini-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "google/gemini-decision-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Google: Gemini Decision 1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "heygen/heygen-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 131072,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.14,
+        "output": 0
+      },
+      "id": "heygen/heygen-decision-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "HeyGen: HeyGen Decision",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "heygen/heygen-decision-1-turbo": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.09,
+        "output": 0
+      },
+      "id": "heygen/heygen-decision-1-turbo",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "HeyGen: HeyGen Decision Turbo",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "jaredpalmer/kev-4b": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 8192,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "jaredpalmer/kev-4b",
+      "input": [
+        "text"
+      ],
+      "name": "Jared Palmer: Kev 4B",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "liquid/d1-ultra": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0.042,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "liquid/d1-ultra",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1-ultra",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "liquid/d1.1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0.02,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "liquid/d1.1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1.1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "liquid/d1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "liquid/d1.2",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1.2",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "liquid/d1.2-ultra": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "liquid/d1.2-ultra",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "LiquidAI: d1.2-ultra",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "microsoft/microsoft-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "microsoft/microsoft-decision-1",
+      "input": [
+        "text"
+      ],
+      "name": "Microsoft: Microsoft-Decision-1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "microsoft/microsoft-decision-1.1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "microsoft/microsoft-decision-1.1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Microsoft: Microsoft-Decision-1.1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "morph/reflex": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0.002,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "morph/reflex",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Morph: Reflex",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "nace-ai/drex-max": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0.06,
+        "cacheWrite": 0,
+        "input": 0.06,
+        "output": 0
+      },
+      "id": "nace-ai/drex-max",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Nace.AI: Drex Max",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "nace-ai/drex-max-finance": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0.06,
+        "cacheWrite": 0,
+        "input": 0.06,
+        "output": 0
+      },
+      "id": "nace-ai/drex-max-finance",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Nace.AI: Drex Max Finance",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "nace-ai/drex-v1.5": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 131072,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.04,
+        "output": 0
+      },
+      "id": "nace-ai/drex-v1.5",
+      "input": [
+        "text"
+      ],
+      "name": "Nace.AI: Drex v1.5",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "nace-ai/drex-v2.0": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 131072,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.06,
+        "output": 0
+      },
+      "id": "nace-ai/drex-v2.0",
+      "input": [
+        "text"
+      ],
+      "name": "Nace.AI: Drex v2.0",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "openai/gpt-6-luna-decisions": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 1050000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "openai/gpt-6-luna-decisions",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "OpenAI: GPT-6 Luna Decisions",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "parallel/decisions-fast": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "parallel/decisions-fast",
+      "input": [
+        "text"
+      ],
+      "name": "Parallel: Decisions Fast",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-flash-v1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-flash-v1.2",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider Flash V1.2",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-flash-v1.3:free": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-flash-v1.3:free",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider Flash V1.3 (free)",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-v1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-v1.2",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider V1.2",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-v1.3:free": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-v1.3:free",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Perplexity: Decider V1.3 (free)",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "respan/span-01": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 4096,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "respan/span-01",
+      "input": [
+        "text"
+      ],
+      "name": "Respan: Span-01",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "respan/span-01-lite": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 4096,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "respan/span-01-lite",
+      "input": [
+        "text"
+      ],
+      "name": "Respan: Span-01 Lite",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "respan/span-01-lite:free": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 4096,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "respan/span-01-lite:free",
+      "input": [
+        "text"
+      ],
+      "name": "Respan: Span-01 Lite (free)",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "respan/span-02": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 131072,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "respan/span-02",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Respan: Span-02",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "scaledown/classify-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 1000000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.04,
+        "output": 0
+      },
+      "id": "scaledown/classify-1",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "ScaleDown: Classify-1",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "togethercomputer/tev1-4b-experimental": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "togethercomputer/tev1-4b-experimental",
+      "input": [
+        "text"
+      ],
+      "name": "Together: Tev1 4B Experimental",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "typesafe/jev-1.13": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe/jev-1.13",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "TypeSafe: Jev 1.13",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "typesafe/jev-1.14": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe/jev-1.14",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "TypeSafe: Jev 1.14",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "upstage/solar-decide": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 524288,
+      "cost": {
+        "cacheRead": 0.05,
+        "cacheWrite": 0,
+        "input": 0.05,
+        "output": 0
+      },
+      "id": "upstage/solar-decide",
+      "input": [
+        "text"
+      ],
+      "name": "Upstage: Solar Decide",
+      "provider": "openrouter",
+      "type": "classifier"
+    },
+    "upstage/solar-decide-flash": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "compat": {
+        "imageInput": "state-image-urls",
+        "sendImageOptInHeader": false
+      },
+      "contextWindow": 524288,
+      "cost": {
+        "cacheRead": 0.05,
+        "cacheWrite": 0,
+        "input": 0.05,
+        "output": 0
+      },
+      "id": "upstage/solar-decide-flash",
+      "input": [
+        "text"
+      ],
+      "name": "Upstage: Solar Decide Flash",
+      "provider": "openrouter",
+      "type": "classifier"
+    }
+  },
+  "typesafe": {
+    "jev-latest": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://api.typesafe.ai/v1/",
+      "compat": {
+        "imageInput": "assets",
+        "sendImageOptInHeader": true
+      },
+      "contextWindow": 64000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "jev-latest",
+      "input": [
+        "text",
+        "image"
+      ],
+      "name": "Jev",
+      "provider": "typesafe",
+      "type": "classifier"
+    }
+  },
+  "vercel-ai-gateway": {
+    "baseten/elephant-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.035,
+        "output": 0
+      },
+      "id": "baseten/elephant-1",
+      "input": [
+        "text"
+      ],
+      "name": "Elephant-1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "baseten/joey-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "baseten/joey-1",
+      "input": [
+        "text"
+      ],
+      "name": "Joey-1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "baseten/mammoth-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 16384,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "baseten/mammoth-1",
+      "input": [
+        "text"
+      ],
+      "name": "Mammoth-1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "convaiinnovations/laya": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 8192,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.0105,
+        "output": 0
+      },
+      "id": "convaiinnovations/laya",
+      "input": [
+        "text"
+      ],
+      "name": "Laya",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "google/gemini-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "google/gemini-decision-1",
+      "input": [
+        "text"
+      ],
+      "name": "Gemini Decision 1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "heygen/heygen-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 131072,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.14,
+        "output": 0
+      },
+      "id": "heygen/heygen-decision-1",
+      "input": [
+        "text"
+      ],
+      "name": "HeyGen Decision 1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "heygen/heygen-decision-1-turbo": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.09,
+        "output": 0
+      },
+      "id": "heygen/heygen-decision-1-turbo",
+      "input": [
+        "text"
+      ],
+      "name": "HeyGen Decision 1 Turbo",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "liquid/d1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "liquid/d1",
+      "input": [
+        "text"
+      ],
+      "name": "Liquid d1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "liquid/d1-ultra": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "liquid/d1-ultra",
+      "input": [
+        "text"
+      ],
+      "name": "Liquid d1 Ultra",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "liquid/d1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "liquid/d1.2",
+      "input": [
+        "text"
+      ],
+      "name": "Liquid d1.2",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "liquid/d1.2-ultra": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 65536,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "liquid/d1.2-ultra",
+      "input": [
+        "text"
+      ],
+      "name": "Liquid d1.2 Ultra",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "microsoft/decision-1.1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 4096,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "microsoft/decision-1.1",
+      "input": [
+        "text"
+      ],
+      "name": "Decision-1.1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "microsoft/microsoft-decision-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32768,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "microsoft/microsoft-decision-1",
+      "input": [
+        "text"
+      ],
+      "name": "Decision-1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "modaic/mo": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.04,
+        "output": 0
+      },
+      "id": "modaic/mo",
+      "input": [
+        "text"
+      ],
+      "name": "Mo",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "nace-ai/drex-max-finance": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.03,
+        "output": 0
+      },
+      "id": "nace-ai/drex-max-finance",
+      "input": [
+        "text"
+      ],
+      "name": "Drex Max Finance",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "nace-ai/drex-max-v1.1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.03,
+        "output": 0
+      },
+      "id": "nace-ai/drex-max-v1.1",
+      "input": [
+        "text"
+      ],
+      "name": "Drex Max v1.1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "nace-ai/drex-v2.0": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.03,
+        "output": 0
+      },
+      "id": "nace-ai/drex-v2.0",
+      "input": [
+        "text"
+      ],
+      "name": "Drex 2.0",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "openai/gpt-6-luna-decisions": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 1050000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.1,
+        "output": 0
+      },
+      "id": "openai/gpt-6-luna-decisions",
+      "input": [
+        "text"
+      ],
+      "name": "GPT-6 Luna Decisions",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "parallel/parallel-decisions-fast": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0,
+        "output": 0
+      },
+      "id": "parallel/parallel-decisions-fast",
+      "input": [
+        "text"
+      ],
+      "name": "Decisions Fast",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-flash-v1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-flash-v1.2",
+      "input": [
+        "text"
+      ],
+      "name": "Decider Flash V1.2 4B",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-flash-v1.3": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.01,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-flash-v1.3",
+      "input": [
+        "text"
+      ],
+      "name": "Decider Flash V1.3",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-v1.2": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-v1.2",
+      "input": [
+        "text"
+      ],
+      "name": "Decider V1.2 27B",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "perplexity/pplx-decider-v1.3": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 262144,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.02,
+        "output": 0
+      },
+      "id": "perplexity/pplx-decider-v1.3",
+      "input": [
+        "text"
+      ],
+      "name": "Decider V1.3",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "scaledown/scaledown-classify-1": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 4096,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.05,
+        "output": 0
+      },
+      "id": "scaledown/scaledown-classify-1",
+      "input": [
+        "text"
+      ],
+      "name": "Classify-1",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "typesafe-ai/jev": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe-ai/jev",
+      "input": [
+        "text"
+      ],
+      "name": "Jev",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "typesafe-ai/jev-1.13.0": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe-ai/jev-1.13.0",
+      "input": [
+        "text"
+      ],
+      "name": "Jev 1.13.0",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    },
+    "typesafe-ai/jev-1.14.0": {
+      "api": "typesafe-system-one",
+      "baseUrl": "https://ai-gateway.vercel.sh/typesafe/v1",
+      "contextWindow": 32000,
+      "cost": {
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "input": 0.042,
+        "output": 0
+      },
+      "id": "typesafe-ai/jev-1.14.0",
+      "input": [
+        "text"
+      ],
+      "name": "Jev 1.14.0",
+      "provider": "vercel-ai-gateway",
+      "type": "classifier"
+    }
+  }
+}

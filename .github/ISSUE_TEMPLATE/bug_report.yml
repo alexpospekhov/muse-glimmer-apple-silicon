@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a build, runtime, or accuracy issue on Apple Silicon
+labels: ["bug"]
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Mac model and unified memory
+      placeholder: e.g. MacBook Pro M3 Max 48 GB
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: macOS and Xcode version
+      placeholder: e.g. macOS 27.3, Xcode 27.3, Swift 6.4
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Command and output
+      description: Exact command, environment variables, and stderr output.
+    validations:
+      required: true

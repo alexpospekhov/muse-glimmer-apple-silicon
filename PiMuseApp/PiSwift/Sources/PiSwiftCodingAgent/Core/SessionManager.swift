@@ -1,0 +1,2214 @@
+import Foundation
+import Darwin
+import PiSwiftAI
+import PiSwiftAgent
+
+/// Strip all control characters (C0/C1) from text for safe display.
+private func stripControlCharacters(_ text: String) -> String {
+    text.unicodeScalars.filter { scalar in
+        // Keep printable characters, spaces, and common whitespace (tab, newline)
+        scalar.value >= 0x20 || scalar.value == 0x09 || scalar.value == 0x0A || scalar.value == 0x0D
+    }.map { String($0) }.joined()
+}
+
+public enum SessionManagerError: LocalizedError, Sendable {
+    case entryNotFound(String)
+    case invalidSessionFile(String)
+    case invalidContextEdit(String)
+    case writeFailed(String, Int32)
+    case invalidSessionId
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidSessionFile(let path):
+            return "Session file is not a valid \(APP_NAME) session: \(path)"
+        case .entryNotFound(let id):
+            return "Entry \(id) not found"
+        case .invalidContextEdit(let reason):
+            return reason
+        case .writeFailed(let path, let code):
+            return "Could not write session file \(path) (errno \(code))"
+        case .invalidSessionId:
+            return "Session id must be non-empty, contain only alphanumeric characters, '-', '_', and '.', and start and end with an alphanumeric character"
+        }
+    }
+}
+
+public struct SessionCwdIssue: Sendable, Equatable {
+    public let sessionFile: String?
+    public let sessionCwd: String
+    public let fallbackCwd: String
+
+    public init(sessionFile: String?, sessionCwd: String, fallbackCwd: String) {
+        self.sessionFile = sessionFile
+        self.sessionCwd = sessionCwd
+        self.fallbackCwd = fallbackCwd
+    }
+
+    public var errorMessage: String {
+        let file = sessionFile.map { "\nSession file: \($0)" } ?? ""
+        return "Stored session working directory does not exist: \(sessionCwd)\(file)\nCurrent working directory: \(fallbackCwd)"
+    }
+
+    public var prompt: String { "Session cwd does not exist: \(sessionCwd)" }
+    public var options: [String] {
+        ["Continue in \(fallbackCwd) (asks again next time)",
+         "Fork into \(fallbackCwd) (new session ID, original kept)", "Cancel"]
+    }
+}
+
+public func getMissingSessionCwdIssue(_ manager: SessionManager, fallbackCwd: String) -> SessionCwdIssue? {
+    guard let file = manager.getSessionFile() else { return nil }
+    let cwd = manager.getCwd()
+    guard !cwd.isEmpty, !FileManager.default.fileExists(atPath: cwd) else { return nil }
+    return SessionCwdIssue(sessionFile: file, sessionCwd: cwd, fallbackCwd: fallbackCwd)
+}
+
+public let CURRENT_SESSION_VERSION = 3
+
+public struct SessionHeader: Sendable {
+    public var type: String = "session"
+    public var version: Int?
+    public var id: String
+    public var timestamp: String
+    public var cwd: String
+    public var parentSession: String?
+    public var metadata: [String: AnyCodable]?
+
+    public init(
+        type: String = "session",
+        version: Int? = nil,
+        id: String,
+        timestamp: String,
+        cwd: String,
+        parentSession: String? = nil,
+        metadata: [String: AnyCodable]? = nil
+    ) {
+        self.type = type
+        self.version = version
+        self.id = id
+        self.timestamp = timestamp
+        self.cwd = cwd
+        self.parentSession = parentSession
+        self.metadata = metadata
+    }
+}
+
+public struct NewSessionOptions: Sendable {
+    public var parentSession: String?
+    public var id: String?
+    public var metadata: [String: AnyCodable]?
+
+    public init(parentSession: String? = nil, id: String? = nil, metadata: [String: AnyCodable]? = nil) {
+        self.parentSession = parentSession
+        self.id = id
+        self.metadata = metadata
+    }
+}
+
+public protocol SessionEntryBase: Sendable {
+    var id: String { get set }
+    var parentId: String? { get set }
+    var timestamp: String { get set }
+}
+
+public struct SessionMessageEntry: SessionEntryBase, Sendable {
+    public var type: String = "message"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var message: AgentMessage
+
+    public init(type: String = "message", id: String, parentId: String? = nil, timestamp: String, message: AgentMessage) {
+        self.type = type
+        self.id = id
+        self.parentId = parentId
+        self.timestamp = timestamp
+        self.message = message
+    }
+}
+
+public struct ThinkingLevelChangeEntry: SessionEntryBase, Sendable {
+    public var type: String = "thinking_level_change"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var thinkingLevel: String
+
+    public init(type: String = "thinking_level_change", id: String, parentId: String? = nil, timestamp: String, thinkingLevel: String) {
+        self.type = type
+        self.id = id
+        self.parentId = parentId
+        self.timestamp = timestamp
+        self.thinkingLevel = thinkingLevel
+    }
+}
+
+public struct ModelChangeEntry: SessionEntryBase, Sendable {
+    public var type: String = "model_change"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var provider: String
+    public var modelId: String
+
+    public init(type: String = "model_change", id: String, parentId: String? = nil, timestamp: String, provider: String, modelId: String) {
+        self.type = type
+        self.id = id
+        self.parentId = parentId
+        self.timestamp = timestamp
+        self.provider = provider
+        self.modelId = modelId
+    }
+}
+
+public struct CompactionEntry: SessionEntryBase, Sendable {
+    public var type: String = "compaction"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var summary: String
+    public var firstKeptEntryId: String
+    public var tokensBefore: Int
+    public var details: AnyCodable?
+    public var fromHook: Bool?
+    public var usage: Usage?
+    public var systemMessage: SystemMessage?
+
+    public init(
+        type: String = "compaction",
+        id: String,
+        parentId: String? = nil,
+        timestamp: String,
+        summary: String,
+        firstKeptEntryId: String,
+        tokensBefore: Int,
+        details: AnyCodable? = nil,
+        fromHook: Bool? = nil,
+        usage: Usage? = nil,
+        systemMessage: SystemMessage? = nil
+    ) {
+        self.type = type
+        self.id = id
+        self.parentId = parentId
+        self.timestamp = timestamp
+        self.summary = summary
+        self.firstKeptEntryId = firstKeptEntryId
+        self.tokensBefore = tokensBefore
+        self.details = details
+        self.fromHook = fromHook
+        self.usage = usage
+        self.systemMessage = systemMessage
+    }
+}
+
+public struct UsageEntry: SessionEntryBase, Sendable {
+    public var type: String = "usage"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var kind: String
+    public var provider: String
+    public var model: String
+    public var usage: Usage
+    public var note: String?
+
+    public init(id: String, parentId: String? = nil, timestamp: String, kind: String, provider: String, model: String, usage: Usage, note: String? = nil) {
+        self.id = id; self.parentId = parentId; self.timestamp = timestamp
+        self.kind = kind; self.provider = provider; self.model = model; self.usage = usage; self.note = note
+    }
+}
+
+public struct ContextEditEntry: SessionEntryBase, Sendable {
+    public var type: String = "context_edit"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var targetId: String
+    /// Nil encodes as JSON null and omits the target from model context.
+    public var replacement: HookMessageContent?
+
+    public init(id: String, parentId: String? = nil, timestamp: String, targetId: String, replacement: HookMessageContent?) {
+        self.id = id; self.parentId = parentId; self.timestamp = timestamp
+        self.targetId = targetId; self.replacement = replacement
+    }
+}
+
+public struct BranchSummaryEntry: SessionEntryBase, Sendable {
+    public var type: String = "branch_summary"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var fromId: String
+    public var summary: String
+    public var details: AnyCodable?
+    public var fromHook: Bool?
+    public var usage: Usage?
+
+    public init(
+        type: String = "branch_summary",
+        id: String,
+        parentId: String? = nil,
+        timestamp: String,
+        fromId: String,
+        summary: String,
+        details: AnyCodable? = nil,
+        fromHook: Bool? = nil,
+        usage: Usage? = nil
+    ) {
+        self.type = type
+        self.id = id
+        self.parentId = parentId
+        self.timestamp = timestamp
+        self.fromId = fromId
+        self.summary = summary
+        self.details = details
+        self.fromHook = fromHook
+        self.usage = usage
+    }
+}
+
+public struct CustomEntry: SessionEntryBase, Sendable {
+    public var type: String = "custom"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var customType: String
+    public var data: AnyCodable?
+}
+
+public struct CustomMessageEntry: SessionEntryBase, Sendable {
+    public var type: String = "custom_message"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var customType: String
+    public var content: HookMessageContent
+    public var details: AnyCodable?
+    public var display: Bool
+}
+
+public struct LabelEntry: SessionEntryBase, Sendable {
+    public var type: String = "label"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var targetId: String
+    public var label: String?
+}
+
+public struct SessionInfoEntry: SessionEntryBase, Sendable {
+    public var type: String = "session_info"
+    public var id: String
+    public var parentId: String?
+    public var timestamp: String
+    public var name: String?
+}
+
+public enum SessionEntry: Sendable {
+    case message(SessionMessageEntry)
+    case thinkingLevel(ThinkingLevelChangeEntry)
+    case modelChange(ModelChangeEntry)
+    case usage(UsageEntry)
+    case compaction(CompactionEntry)
+    case branchSummary(BranchSummaryEntry)
+    case custom(CustomEntry)
+    case customMessage(CustomMessageEntry)
+    case contextEdit(ContextEditEntry)
+    case label(LabelEntry)
+    case sessionInfo(SessionInfoEntry)
+
+    public var type: String {
+        switch self {
+        case .message: return "message"
+        case .thinkingLevel: return "thinking_level_change"
+        case .modelChange: return "model_change"
+        case .usage: return "usage"
+        case .compaction: return "compaction"
+        case .branchSummary: return "branch_summary"
+        case .custom: return "custom"
+        case .customMessage: return "custom_message"
+        case .contextEdit: return "context_edit"
+        case .label: return "label"
+        case .sessionInfo: return "session_info"
+        }
+    }
+
+    public var id: String {
+        get {
+            switch self {
+            case .message(let entry): return entry.id
+            case .thinkingLevel(let entry): return entry.id
+            case .modelChange(let entry): return entry.id
+            case .usage(let entry): return entry.id
+            case .compaction(let entry): return entry.id
+            case .branchSummary(let entry): return entry.id
+            case .custom(let entry): return entry.id
+            case .customMessage(let entry): return entry.id
+            case .contextEdit(let entry): return entry.id
+            case .label(let entry): return entry.id
+            case .sessionInfo(let entry): return entry.id
+            }
+        }
+        set {
+            switch self {
+            case .message(var entry):
+                entry.id = newValue
+                self = .message(entry)
+            case .thinkingLevel(var entry):
+                entry.id = newValue
+                self = .thinkingLevel(entry)
+            case .modelChange(var entry):
+                entry.id = newValue
+                self = .modelChange(entry)
+            case .usage(var entry):
+                entry.id = newValue
+                self = .usage(entry)
+            case .compaction(var entry):
+                entry.id = newValue
+                self = .compaction(entry)
+            case .branchSummary(var entry):
+                entry.id = newValue
+                self = .branchSummary(entry)
+            case .custom(var entry):
+                entry.id = newValue
+                self = .custom(entry)
+            case .customMessage(var entry):
+                entry.id = newValue
+                self = .customMessage(entry)
+            case .contextEdit(var entry):
+                entry.id = newValue
+                self = .contextEdit(entry)
+            case .label(var entry):
+                entry.id = newValue
+                self = .label(entry)
+            case .sessionInfo(var entry):
+                entry.id = newValue
+                self = .sessionInfo(entry)
+            }
+        }
+    }
+
+    public var parentId: String? {
+        get {
+            switch self {
+            case .message(let entry): return entry.parentId
+            case .thinkingLevel(let entry): return entry.parentId
+            case .modelChange(let entry): return entry.parentId
+            case .usage(let entry): return entry.parentId
+            case .compaction(let entry): return entry.parentId
+            case .branchSummary(let entry): return entry.parentId
+            case .custom(let entry): return entry.parentId
+            case .customMessage(let entry): return entry.parentId
+            case .contextEdit(let entry): return entry.parentId
+            case .label(let entry): return entry.parentId
+            case .sessionInfo(let entry): return entry.parentId
+            }
+        }
+        set {
+            switch self {
+            case .message(var entry):
+                entry.parentId = newValue
+                self = .message(entry)
+            case .thinkingLevel(var entry):
+                entry.parentId = newValue
+                self = .thinkingLevel(entry)
+            case .modelChange(var entry):
+                entry.parentId = newValue
+                self = .modelChange(entry)
+            case .usage(var entry):
+                entry.parentId = newValue
+                self = .usage(entry)
+            case .compaction(var entry):
+                entry.parentId = newValue
+                self = .compaction(entry)
+            case .branchSummary(var entry):
+                entry.parentId = newValue
+                self = .branchSummary(entry)
+            case .custom(var entry):
+                entry.parentId = newValue
+                self = .custom(entry)
+            case .customMessage(var entry):
+                entry.parentId = newValue
+                self = .customMessage(entry)
+            case .contextEdit(var entry):
+                entry.parentId = newValue
+                self = .contextEdit(entry)
+            case .label(var entry):
+                entry.parentId = newValue
+                self = .label(entry)
+            case .sessionInfo(var entry):
+                entry.parentId = newValue
+                self = .sessionInfo(entry)
+            }
+        }
+    }
+
+    public var timestamp: String {
+        switch self {
+        case .message(let entry): return entry.timestamp
+        case .thinkingLevel(let entry): return entry.timestamp
+        case .modelChange(let entry): return entry.timestamp
+        case .usage(let entry): return entry.timestamp
+        case .compaction(let entry): return entry.timestamp
+        case .branchSummary(let entry): return entry.timestamp
+        case .custom(let entry): return entry.timestamp
+        case .customMessage(let entry): return entry.timestamp
+        case .contextEdit(let entry): return entry.timestamp
+        case .label(let entry): return entry.timestamp
+        case .sessionInfo(let entry): return entry.timestamp
+        }
+    }
+}
+
+public enum FileEntry: Sendable {
+    case session(SessionHeader)
+    case entry(SessionEntry)
+
+    public var type: String {
+        switch self {
+        case .session: return "session"
+        case .entry(let entry): return entry.type
+        }
+    }
+}
+
+public struct SessionTreeNode: Sendable {
+    public var entry: SessionEntry
+    public var children: [SessionTreeNode]
+    public var label: String?
+}
+
+public struct SessionContext: Sendable {
+    public var messages: [AgentMessage]
+    public var thinkingLevel: String
+    public var model: (provider: String, modelId: String)?
+}
+
+public struct ProjectedSessionEntry: Sendable {
+    public var sourceEntry: SessionEntry
+    public var messages: [AgentMessage]
+}
+
+public struct SessionProjection: Sendable {
+    public var entries: [ProjectedSessionEntry]
+    public var messages: [AgentMessage]
+    public var thinkingLevel: String
+    public var model: (provider: String, modelId: String)?
+}
+
+public struct SessionInfo: Sendable {
+    public var path: String
+    public var id: String
+    public var cwd: String
+    public var name: String?
+    public var created: Date
+    public var modified: Date
+    public var messageCount: Int
+    public var firstMessage: String
+    public var allMessagesText: String
+}
+
+public func parseSessionEntries(_ content: String, cancellationAware: Bool = false) -> [FileEntry] {
+    parseSessionEntries(content, cancellationAware: cancellationAware, orderedParser: { try OrderedJSON.parse($0, allowDuplicateKeys: true) })
+}
+
+// Injectable parser lets tests count selective second parses without global state.
+func parseSessionEntries(_ content: String, cancellationAware: Bool = false, orderedParser: (String) throws -> OrderedJSON) -> [FileEntry] {
+    let normalized = content.hasPrefix("\u{FEFF}") ? String(content.dropFirst()) : content
+    let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
+    var entries: [FileEntry] = []
+
+    for line in lines {
+        if cancellationAware && Task.isCancelled { return [] }
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { continue }
+        guard let data = trimmed.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = json["type"] as? String else { continue }
+
+        if type == "session" {
+            if let header = decodeSessionHeader(json) {
+                entries.append(.session(header))
+            }
+        } else if let entry = decodeSessionEntry(json, ordered: (isSystemMessageLine(json) || jsonObjectCarriesToolArguments(json)) ? try? orderedParser(trimmed) : nil) {
+            entries.append(.entry(entry))
+        }
+    }
+
+    if let first = entries.first {
+        if case .session = first {
+            return entries
+        }
+    }
+    return []
+}
+
+@discardableResult
+public func migrateSessionEntries(_ entries: inout [FileEntry]) -> Bool {
+    guard let headerIndex = entries.firstIndex(where: { if case .session = $0 { return true } else { return false } }) else {
+        return false
+    }
+    guard case .session(var header) = entries[headerIndex] else { return false }
+    let version = header.version ?? 1
+    if version >= CURRENT_SESSION_VERSION {
+        return false
+    }
+
+    // v1 → v2: add id/parentId tree structure
+    if version < 2 {
+        var ids: Set<String> = Set()
+        var prevId: String? = nil
+
+        for i in 0..<entries.count {
+            switch entries[i] {
+            case .session:
+                continue
+            case .entry(var entry):
+                if entry.id.isEmpty {
+                    entry.id = generateId(existing: ids)
+                }
+                entry.parentId = prevId
+                prevId = entry.id
+                entries[i] = .entry(entry)
+                ids.insert(entry.id)
+            }
+        }
+    }
+
+    // v2 → v3: rename hookMessage role to custom
+    // Note: This is handled during decoding - hookMessage is decoded as custom role
+
+    // Update header version
+    header.version = CURRENT_SESSION_VERSION
+    entries[headerIndex] = .session(header)
+    return true
+}
+
+public func sessionEntryToContextMessages(_ entry: SessionEntry) -> [AgentMessage] {
+    switch entry {
+    case .message(let message):
+        return [message.message]
+    case .customMessage(let custom):
+        let hook = HookMessage(customType: custom.customType, content: custom.content, display: custom.display,
+                               details: custom.details, timestamp: parseTimestamp(custom.timestamp))
+        return [makeHookAgentMessage(hook)]
+    case .branchSummary(let summary):
+        guard !summary.summary.isEmpty else { return [] }
+        return [makeBranchSummaryAgentMessage(BranchSummaryMessage(summary: summary.summary,
+                              fromId: summary.fromId, timestamp: parseTimestamp(summary.timestamp)))]
+    case .compaction(let compaction):
+        let summary = makeCompactionSummaryAgentMessage(CompactionSummaryMessage(summary: compaction.summary,
+                              tokensBefore: compaction.tokensBefore, timestamp: parseTimestamp(compaction.timestamp)))
+        return (compaction.systemMessage.map { [.system($0)] } ?? []) + [summary]
+    default:
+        return []
+    }
+}
+
+private func sessionPath(_ entries: [SessionEntry], _ leafId: String?, _ byId: [String: SessionEntry]) -> [SessionEntry] {
+    if leafId == "null" { return [] }
+    guard let leaf = leafId.flatMap({ byId[$0] }) ?? (leafId == nil ? entries.last : nil) else { return [] }
+    var path: [SessionEntry] = []
+    var current: SessionEntry? = leaf
+    var seen: Set<String> = []
+    while let entry = current, seen.insert(entry.id).inserted {
+        path.append(entry)
+        current = entry.parentId.flatMap { byId[$0] }
+    }
+    return path.reversed()
+}
+
+public func buildContextEntries(_ entries: [SessionEntry], _ leafId: String? = nil,
+                                _ byId: [String: SessionEntry]? = nil) -> [SessionEntry] {
+    let index = byId ?? Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+    let path = sessionPath(entries, leafId, index)
+    guard let compactionIndex = path.lastIndex(where: { if case .compaction = $0 { return true }; return false }),
+          case .compaction(let compaction) = path[compactionIndex] else { return path }
+    var result = [path[compactionIndex]]
+    if compactionIndex > 0, let keptIndex = path[..<compactionIndex].firstIndex(where: { $0.id == compaction.firstKeptEntryId }) {
+        for entry in path[keptIndex..<compactionIndex] {
+            if case .message(let message) = entry, case .system = message.message { continue }
+            result.append(entry)
+        }
+    }
+    result.append(contentsOf: path.dropFirst(compactionIndex + 1))
+    return result
+}
+
+public func projectContextEntry(_ entry: SessionEntry, _ edit: ContextEditEntry?) -> [AgentMessage] {
+    let messages = sessionEntryToContextMessages(entry)
+    guard let edit else { return messages }
+    guard let replacement = edit.replacement else { return [] }
+    return messages.map { message in
+        switch message {
+        case .user(var user):
+            switch replacement {
+            case .text(let text): user.content = .text(text)
+            case .blocks(let blocks): user.content = .blocks(blocks)
+            }
+            return .user(user)
+        case .assistant(var assistant):
+            switch replacement {
+            case .text(let text): assistant.content = [.text(TextContent(text: text))]
+            case .blocks(let blocks): assistant.content = blocks
+            }
+            return .assistant(assistant)
+        case .toolResult(var result):
+            switch replacement {
+            case .text(let text): result.content = [.text(TextContent(text: text))]
+            case .blocks(let blocks): result.content = blocks
+            }
+            return .toolResult(result)
+        case .custom(var custom):
+            if var payload = custom.payload?.jsonValue as? [String: Any] {
+                switch replacement {
+                case .text(let text): payload["content"] = text
+                case .blocks(let blocks): payload["content"] = blocks.map(contentBlockToDict)
+                }
+                custom.payload = AnyCodable(payload)
+            }
+            return .custom(custom)
+        case .system:
+            return message
+        }
+    }
+}
+
+public func buildSessionProjection(_ entries: [SessionEntry], _ leafId: String? = nil,
+                                   _ byId: [String: SessionEntry]? = nil) -> SessionProjection {
+    let index = byId ?? Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+    let path = sessionPath(entries, leafId, index)
+    var thinkingLevel = "off"
+    var model: (provider: String, modelId: String)?
+    for entry in path {
+        switch entry {
+        case .thinkingLevel(let change): thinkingLevel = change.thinkingLevel
+        case .modelChange(let change): model = (change.provider, change.modelId)
+        case .message(let message):
+            if case .assistant(let assistant) = message.message { model = (assistant.provider, assistant.model) }
+        default: break
+        }
+    }
+    let contextEntries = buildContextEntries(entries, leafId, index)
+    var edits: [String: ContextEditEntry] = [:]
+    for entry in contextEntries {
+        if case .contextEdit(let edit) = entry { edits[edit.targetId] = edit }
+    }
+    let projected = contextEntries.enumerated().map { position, entry in
+        let messages: [AgentMessage]
+        if position > 0, case .compaction = entry { messages = [] }
+        else { messages = projectContextEntry(entry, edits[entry.id]) }
+        return ProjectedSessionEntry(sourceEntry: entry, messages: messages)
+    }
+    return SessionProjection(entries: projected, messages: projected.flatMap(\.messages),
+                             thinkingLevel: thinkingLevel, model: model)
+}
+
+public func buildSessionContext(_ entries: [SessionEntry], _ leafId: String? = nil,
+                                _ byId: [String: SessionEntry]? = nil) -> SessionContext {
+    let projection = buildSessionProjection(entries, leafId, byId)
+    return SessionContext(messages: projection.messages, thinkingLevel: projection.thinkingLevel, model: projection.model)
+}
+
+public func loadEntriesFromFile(_ filePath: String) -> [FileEntry] {
+    guard FileManager.default.fileExists(atPath: filePath),
+          let content = try? String(contentsOfFile: filePath, encoding: .utf8) else {
+        return []
+    }
+    let entries = parseSessionEntries(content)
+    guard let first = entries.first, case .session = first else {
+        return []
+    }
+    // A later append must not join the last record or a torn fragment.
+    // Do not change files that did not pass the header check above.
+    if !content.isEmpty, !content.hasSuffix("\n"),
+       let handle = FileHandle(forWritingAtPath: filePath) {
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data([0x0a]))
+    }
+    return entries
+}
+
+private func readSessionHeaderForDiscovery(_ filePath: String) -> SessionHeader? {
+    guard let handle = FileHandle(forReadingAtPath: filePath) else { return nil }
+    defer { try? handle.close() }
+    func candidate(_ line: Data) -> (parsed: Bool, header: SessionHeader?) {
+        guard var text = String(data: line, encoding: .utf8) else { return (false, nil) }
+        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (false, nil) }
+        guard json["type"] as? String == "session" else { return (true, nil) }
+        return (true, decodeSessionHeader(json))
+    }
+    var line = Data()
+    var scanned = 0
+    while scanned < 1_048_576 {
+        guard let chunk = try? handle.read(upToCount: min(4096, 1_048_576 - scanned)), !chunk.isEmpty else {
+            return candidate(line).header
+        }
+        scanned += chunk.count
+        for byte in chunk {
+            if byte == 0x0a {
+                let result = candidate(line)
+                if result.parsed { return result.header }
+                line.removeAll(keepingCapacity: true)
+            } else { line.append(byte) }
+        }
+    }
+    // A header at the exact bound is valid only if the file ends there.
+    guard (try? handle.read(upToCount: 1))?.isEmpty == true else { return nil }
+    return candidate(line).header
+}
+
+public func isValidSessionFile(_ filePath: String) -> Bool { readSessionHeaderForDiscovery(filePath) != nil }
+
+private func sessionFileModificationDate(_ path: String) -> Date {
+    guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+          let date = attributes[.modificationDate] as? Date else { return .distantPast }
+    return date
+}
+
+public func findMostRecentSession(_ dir: String, cwd: String? = nil) -> String? {
+    guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
+    let jsonlFiles = files.filter { $0.hasSuffix(".jsonl") }
+    let candidates: [(path: String, modified: Date)] = jsonlFiles.map { file in
+        let path = URL(fileURLWithPath: dir).appendingPathComponent(file).path
+        return (path: path, modified: sessionFileModificationDate(path))
+    }
+    let sortedCandidates = candidates.sorted { left, right in
+        left.modified == right.modified ? left.path > right.path : left.modified > right.modified
+    }
+    let resolvedCwd = cwd.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+    return sortedCandidates.first { candidate in
+        guard let header = readSessionHeaderForDiscovery(candidate.path) else { return false }
+        guard let resolvedCwd else { return true }
+        return !header.cwd.isEmpty && URL(fileURLWithPath: header.cwd).standardizedFileURL.path == resolvedCwd
+    }?.path
+}
+
+private func isMessageWithContent(_ message: AgentMessage) -> Bool {
+    switch message {
+    case .user, .assistant:
+        return true
+    default:
+        return false
+    }
+}
+
+private func extractTextContent(_ message: AgentMessage) -> String {
+    switch message {
+    case .user(let user):
+        return extractUserContentText(user.content)
+    case .assistant(let assistant):
+        return assistant.content.compactMap { block -> String? in
+            if case .text(let text) = block { return text.text }
+            return nil
+        }.joined(separator: " ")
+    default:
+        return ""
+    }
+}
+
+private func extractUserContentText(_ content: UserContent) -> String {
+    switch content {
+    case .text(let text):
+        return text
+    case .blocks(let blocks):
+        return blocks.compactMap { block -> String? in
+            if case .text(let text) = block { return text.text }
+            return nil
+        }.joined(separator: " ")
+    }
+}
+
+private func loadSessionEntriesForListing(_ filePath: String) -> [FileEntry] {
+    guard let handle = FileHandle(forReadingAtPath: filePath) else { return [] }
+    defer { try? handle.close() }
+    var data = Data()
+    while !Task.isCancelled {
+        let chunk: Data
+        do { chunk = try handle.read(upToCount: 64 * 1024) ?? Data() }
+        catch { return [] }
+        if chunk.isEmpty { break }
+        data.append(chunk)
+    }
+    guard !Task.isCancelled, let content = String(data: data, encoding: .utf8) else { return [] }
+    return parseSessionEntries(content, cancellationAware: true)
+}
+
+private func buildSessionInfo(_ filePath: String) -> SessionInfo? {
+    if Task.isCancelled { return nil }
+    let entries = loadSessionEntriesForListing(filePath)
+    if Task.isCancelled { return nil }
+    guard let first = entries.first, case .session(let header) = first else {
+        return nil
+    }
+
+    let stats = (try? FileManager.default.attributesOfItem(atPath: filePath)) ?? [:]
+    let modified = stats[.modificationDate] as? Date ?? Date()
+    let created = ISO8601DateFormatter().date(from: header.timestamp) ?? modified
+
+    var messageCount = 0
+    var firstMessage = ""
+    var allMessages: [String] = []
+    var name: String?
+
+    for entry in entries {
+        if Task.isCancelled { return nil }
+        guard case .entry(let sessionEntry) = entry else { continue }
+        if case .sessionInfo(let info) = sessionEntry, let infoName = info.name?.trimmingCharacters(in: .whitespacesAndNewlines), !infoName.isEmpty {
+            name = infoName
+        }
+        guard case .message(let messageEntry) = sessionEntry else { continue }
+        messageCount += 1
+        let message = messageEntry.message
+        guard isMessageWithContent(message) else { continue }
+        guard message.role == "user" || message.role == "assistant" else { continue }
+        let textContent = extractTextContent(message)
+        guard !textContent.isEmpty else { continue }
+        allMessages.append(textContent)
+        if firstMessage.isEmpty, message.role == "user" {
+            firstMessage = textContent
+        }
+    }
+
+    let cwd = header.cwd
+    let resolvedFirstMessage = firstMessage.isEmpty ? "(no messages)" : firstMessage
+
+    return SessionInfo(
+        path: filePath,
+        id: header.id,
+        cwd: cwd,
+        name: name,
+        created: created,
+        modified: modified,
+        messageCount: messageCount,
+        firstMessage: resolvedFirstMessage,
+        allMessagesText: allMessages.joined(separator: " ")
+    )
+}
+
+public typealias SessionListProgress = @Sendable (_ loaded: Int, _ total: Int) -> Void
+
+/// Sorted snapshots are published after the first file, at periodic intervals, and at completion.
+public typealias SessionListSnapshotProgress = @Sendable (_ loaded: Int, _ total: Int, _ sessions: [SessionInfo]) -> Void
+
+public final class SessionManager: Sendable {
+    private struct State: Sendable {
+        var cwd: String
+        var sessionDir: String
+        var sessionFile: String?
+        var header: SessionHeader?
+        var entries: [SessionEntry]
+        var byId: [String: SessionEntry]
+        var labelsById: [String: String]
+        var leafId: String?
+        var sessionId: String
+        var lastWriteError: String?
+    }
+
+    private let state: LockedState<State>
+    private let persist: Bool
+
+    private var cwd: String {
+        get { state.withLock { $0.cwd } }
+        set { state.withLock { $0.cwd = newValue } }
+    }
+
+    private var sessionDir: String {
+        get { state.withLock { $0.sessionDir } }
+        set { state.withLock { $0.sessionDir = newValue } }
+    }
+
+    private var sessionFile: String? {
+        get { state.withLock { $0.sessionFile } }
+        set { state.withLock { $0.sessionFile = newValue } }
+    }
+
+    private var header: SessionHeader? {
+        get { state.withLock { $0.header } }
+        set { state.withLock { $0.header = newValue } }
+    }
+
+    private var entries: [SessionEntry] {
+        get { state.withLock { $0.entries } }
+        set { state.withLock { $0.entries = newValue } }
+    }
+
+    private var byId: [String: SessionEntry] {
+        get { state.withLock { $0.byId } }
+        set { state.withLock { $0.byId = newValue } }
+    }
+
+    private var labelsById: [String: String] {
+        get { state.withLock { $0.labelsById } }
+        set { state.withLock { $0.labelsById = newValue } }
+    }
+
+    private var leafId: String? {
+        get { state.withLock { $0.leafId } }
+        set { state.withLock { $0.leafId = newValue } }
+    }
+
+    private var sessionId: String {
+        get { state.withLock { $0.sessionId } }
+        set { state.withLock { $0.sessionId = newValue } }
+    }
+
+    private init(_ cwd: String, _ sessionDir: String, _ sessionFile: String?, _ persist: Bool, _ sessionId: String? = nil) {
+        self.persist = persist
+        self.state = LockedState(State(
+            cwd: cwd,
+            sessionDir: sessionDir,
+            sessionFile: sessionFile,
+            header: nil,
+            entries: [],
+            byId: [:],
+            labelsById: [:],
+            leafId: nil,
+            sessionId: sessionId ?? UUID().uuidString,
+            lastWriteError: nil
+        ))
+        if let sessionFile {
+            loadFromFile(sessionFile)
+        }
+    }
+
+    public static func create(_ cwd: String, _ sessionDir: String? = nil, sessionId: String? = nil) -> SessionManager {
+        let dir = sessionDir ?? defaultSessionDir(cwd: cwd)
+        return SessionManager(cwd, dir, nil, true, sessionId)
+    }
+
+    /// Copy a complete session into a new session in `targetCwd`.
+    /// The source stays unchanged. A failed write removes the provisional file.
+    public static func forkFrom(
+        _ sourcePath: String, _ targetCwd: String, _ sessionDir: String? = nil,
+        options: NewSessionOptions? = nil
+    ) throws -> SessionManager {
+        let source = URL(fileURLWithPath: (sourcePath as NSString).expandingTildeInPath).standardizedFileURL.path
+        let target = URL(fileURLWithPath: targetCwd).standardizedFileURL.path
+        let sourceEntries = loadEntriesFromFile(source)
+        guard !sourceEntries.isEmpty else { throw SessionManagerError.invalidSessionFile(source) }
+        guard sourceEntries.contains(where: { if case .session = $0 { return true }; return false }) else {
+            throw SessionManagerError.invalidSessionFile(source)
+        }
+        let dir = sessionDir ?? defaultSessionDir(cwd: target)
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        if let requested = options?.id {
+            let valid = requested.range(of: "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$", options: .regularExpression) != nil
+            guard valid else { throw SessionManagerError.invalidSessionId }
+        }
+        let id = options?.id ?? UUID().uuidString
+        let timestamp = isoNow()
+        let fileTimestamp = timestamp.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: ".", with: "-")
+        let path = URL(fileURLWithPath: dir).appendingPathComponent("\(fileTimestamp)_\(id).jsonl").path
+        let header = SessionHeader(version: CURRENT_SESSION_VERSION, id: id, timestamp: timestamp,
+                                   cwd: target, parentSession: source)
+        var lines = [encodeSessionHeader(header)]
+        // Preserve the source JSON text, including field order and fields not known to this
+        // version of Swift. This also keeps model-visible content byte-for-byte intact.
+        let knownEntries = sourceEntries.compactMap { entry -> SessionEntry? in
+            if case .entry(let item) = entry { return item }
+            return nil
+        }
+        let validIDs = Set(knownEntries.map(\.id))
+        let rawLines = try String(contentsOfFile: source, encoding: .utf8).split(separator: "\n").compactMap { line -> String? in
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  object["type"] as? String != "session",
+                  let id = object["id"] as? String, validIDs.contains(id) else { return nil }
+            return String(line)
+        }
+        if rawLines.count == knownEntries.count {
+            lines.append(contentsOf: rawLines)
+        } else {
+            lines.append(contentsOf: knownEntries.map(encodeSessionEntry))
+        }
+        try writeSessionLines(lines, to: path, createExclusive: true)
+        return SessionManager(target, dir, path, true)
+    }
+
+    /// Open a specific session file.
+    /// - Parameters:
+    ///   - path: Path to session file.
+    ///   - sessionDir: Optional session directory for /new or /branch. If omitted, derives from file's parent.
+    ///   - cwdOverride: Optional cwd override instead of the session header cwd.
+    public static func open(_ path: String, _ sessionDir: String? = nil, _ cwdOverride: String? = nil) -> SessionManager {
+        let entries = loadEntriesFromFile(path)
+        let header = entries.compactMap { entry -> SessionHeader? in
+            if case .session(let header) = entry { return header }
+            return nil
+        }.first
+        let cwd = cwdOverride ?? header?.cwd ?? FileManager.default.currentDirectoryPath
+        let dir = sessionDir ?? URL(fileURLWithPath: path).deletingLastPathComponent().path
+
+        // If the file exists but produced no valid entries (empty, or a torn/garbled header
+        // line — the most likely casualty of a crash mid-write), recover it. Crucially, do NOT
+        // truncate it in place: a single corrupt header line otherwise destroys every intact
+        // message below it. Move the suspect file aside first so the history is recoverable.
+        if FileManager.default.fileExists(atPath: path) && entries.isEmpty {
+            let fileSize = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int) ?? 0
+            if fileSize > 0 {
+                let backupPath = "\(path).corrupt-\(Int(Date().timeIntervalSince1970))"
+                try? FileManager.default.moveItem(atPath: path, toPath: backupPath)
+            }
+            let sm = SessionManager(cwd, dir, nil, true)
+            _ = sm.newSession()
+            sm.sessionFile = path
+            sm.rewriteFile()
+            return sm
+        }
+
+        return SessionManager(cwd, dir, path, true)
+    }
+
+    /// Open a session without changing a nonempty file that is not a session.
+    public static func openValidated(
+        _ path: String, _ sessionDir: String? = nil, _ cwdOverride: String? = nil
+    ) throws -> SessionManager {
+        let resolvedPath = (path as NSString).expandingTildeInPath
+        if FileManager.default.fileExists(atPath: resolvedPath) {
+            let attributes = try FileManager.default.attributesOfItem(atPath: resolvedPath)
+            let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+            if size > 0, loadEntriesFromFile(resolvedPath).isEmpty {
+                throw SessionManagerError.invalidSessionFile(resolvedPath)
+            }
+        }
+        return open(resolvedPath, sessionDir, cwdOverride)
+    }
+
+    public static func continueRecent(_ cwd: String, _ sessionDir: String? = nil) -> SessionManager {
+        let dir = sessionDir ?? defaultSessionDir(cwd: cwd)
+        let defaultDir = getDefaultSessionDir(cwd: cwd)
+        if let mostRecent = findMostRecentSession(dir, cwd: sessionDir != nil && dir != defaultDir ? cwd : nil) {
+            return SessionManager(cwd, dir, mostRecent, true)
+        }
+        return SessionManager(cwd, dir, nil, true)
+    }
+
+    public static func findById(_ cwd: String, _ id: String, _ sessionDir: String? = nil) -> String? {
+        let dir = sessionDir ?? defaultSessionDir(cwd: cwd)
+        guard let files = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return nil }
+        let resolvedCwd = URL(fileURLWithPath: cwd).standardizedFileURL.path
+        let customDir = sessionDir != nil && dir != defaultSessionDir(cwd: cwd)
+        for file in files where file.hasSuffix(".jsonl") {
+            let path = URL(fileURLWithPath: dir).appendingPathComponent(file).path
+            guard let header = readSessionHeaderForDiscovery(path), header.id == id else { continue }
+            if customDir && (header.cwd.isEmpty || URL(fileURLWithPath: header.cwd).standardizedFileURL.path != resolvedCwd) { continue }
+            return path
+        }
+        return nil
+    }
+
+    public static func inMemory(
+        _ cwd: String = FileManager.default.currentDirectoryPath,
+        options: NewSessionOptions? = nil,
+        entries: [FileEntry]? = nil
+    ) -> SessionManager {
+        let session = SessionManager(cwd, "", nil, false, options?.id)
+        session.loadEntries(entries ?? [], options: options)
+        return session
+    }
+
+    private func loadEntries(_ entries: [FileEntry], options: NewSessionOptions? = nil) {
+        var loaded = entries
+        let hasHeader = loaded.contains { if case .session = $0 { return true }; return false }
+        if hasHeader {
+            _ = migrateSessionEntries(&loaded)
+        } else {
+            _ = newSession(options)
+        }
+        state.withLock { st in
+            if let loadedHeader = loaded.compactMap({ entry -> SessionHeader? in
+                if case .session(let header) = entry { return header }
+                return nil
+            }).first {
+                st.header = loadedHeader
+                st.sessionId = loadedHeader.id
+            }
+            st.entries = loaded.compactMap { if case .entry(let entry) = $0 { return entry }; return nil }
+            rebuildIndexLocked(&st)
+        }
+    }
+
+    private static func sortedSessions(_ sessions: [SessionInfo]) -> [SessionInfo] {
+        sessions.sorted { $0.modified > $1.modified }
+    }
+
+    private static func loadSessionCandidates(
+        _ files: [String], interval: Int, prioritizeFirst: Bool,
+        onProgress: SessionListProgress?, onPartial: SessionListSnapshotProgress?
+    ) async throws -> [SessionInfo] {
+        try Task.checkCancellation()
+        let total = files.count
+        if total == 0 { return [] }
+        var loaded = 0
+        var firstLoaded = !prioritizeFirst
+        var partial: [SessionInfo] = []
+        let results = try await withThrowingTaskGroup(of: (Int, SessionInfo?).self, returning: [SessionInfo].self) { group in
+            var next = 0
+            let count = min(10, total)
+            for _ in 0..<count {
+                let index = next
+                next += 1
+                group.addTask {
+                    try Task.checkCancellation()
+                    let info = buildSessionInfo(files[index])
+                    try Task.checkCancellation()
+                    return (index, info)
+                }
+            }
+            while let (index, info) = try await group.next() {
+                try Task.checkCancellation()
+                loaded += 1
+                if index == 0 { firstLoaded = true }
+                if let info { partial.append(info) }
+                if next < total {
+                    let pending = next
+                    next += 1
+                    group.addTask {
+                        try Task.checkCancellation()
+                        let info = buildSessionInfo(files[pending])
+                        try Task.checkCancellation()
+                        return (pending, info)
+                    }
+                }
+                try Task.checkCancellation()
+                onProgress?(loaded, total)
+                let publish = firstLoaded && (index == 0 || loaded == 1 || loaded % interval == 0 || loaded == total)
+                if publish {
+                    try Task.checkCancellation()
+                    onPartial?(loaded, total, sortedSessions(partial))
+                }
+                try Task.checkCancellation()
+            }
+            return partial
+        }
+        try Task.checkCancellation()
+        return sortedSessions(results)
+    }
+
+    /// List current-project sessions and publish partial sorted snapshots.
+    /// Cancel the calling task to stop scheduling transcript reads. Cancellation throws.
+    public static func list(
+        _ cwd: String, _ sessionDir: String? = nil, _ onProgress: SessionListProgress? = nil,
+        onPartial: @escaping SessionListSnapshotProgress
+    ) async throws -> [SessionInfo] {
+        try Task.checkCancellation()
+        let dir = sessionDir ?? defaultSessionDir(cwd: cwd)
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return [] }
+        let files = entries.filter { $0.hasSuffix(".jsonl") }.sorted(by: >)
+            .map { URL(fileURLWithPath: dir).appendingPathComponent($0).path }
+        let filterCwd = sessionDir != nil && dir != defaultSessionDir(cwd: cwd)
+        let resolvedCwd = URL(fileURLWithPath: cwd).standardizedFileURL.path
+        let include: @Sendable (SessionInfo) -> Bool = { info in
+            !filterCwd || URL(fileURLWithPath: info.cwd).standardizedFileURL.path == resolvedCwd
+        }
+        return try await loadSessionCandidates(files, interval: 10, prioritizeFirst: false,
+                                               onProgress: onProgress) { loaded, total, partial in
+            onPartial(loaded, total, partial.filter(include))
+        }.filter(include)
+    }
+
+    public static func list(
+        _ cwd: String, _ sessionDir: String? = nil, _ onProgress: SessionListProgress? = nil
+    ) async -> [SessionInfo] {
+        (try? await list(cwd, sessionDir, onProgress, onPartial: { _, _, _ in })) ?? []
+    }
+
+    public static func listAll(
+        _ onProgress: SessionListProgress? = nil,
+        onPartial: @escaping SessionListSnapshotProgress
+    ) async throws -> [SessionInfo] {
+        try Task.checkCancellation()
+        if let sessionDir = getSessionDirEnvironmentOverride() {
+            return try await list(FileManager.default.currentDirectoryPath, sessionDir, onProgress, onPartial: onPartial)
+        }
+        return try await listAll(inAgentDir: getAgentDir(), onProgress, onPartial: onPartial)
+    }
+
+    public static func listAll(_ onProgress: SessionListProgress? = nil) async -> [SessionInfo] {
+        (try? await listAll(onProgress, onPartial: { _, _, _ in })) ?? []
+    }
+
+    /// List all project folders. Files are scheduled by modification time, newest first.
+    public static func listAll(
+        inAgentDir agentDir: String, _ onProgress: SessionListProgress? = nil,
+        onPartial: @escaping SessionListSnapshotProgress
+    ) async throws -> [SessionInfo] {
+        try Task.checkCancellation()
+        let sessionsDir = URL(fileURLWithPath: agentDir).appendingPathComponent("sessions")
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: sessionsDir, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: []
+        ) else { return [] }
+        var files: [String] = []
+        for entry in entries {
+            try Task.checkCancellation()
+            let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            guard values?.isDirectory == true || values?.isSymbolicLink == true else { continue }
+            if let names = try? FileManager.default.contentsOfDirectory(atPath: entry.path) {
+                files += names.filter { $0.hasSuffix(".jsonl") }.map { entry.appendingPathComponent($0).path }
+            }
+        }
+        let candidates = files.map { path -> (path: String, modified: Date) in
+            let modified = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date) ?? .distantPast
+            return (path, modified)
+        }.sorted { left, right in
+            if left.modified != right.modified { return left.modified > right.modified }
+            return URL(fileURLWithPath: left.path).lastPathComponent > URL(fileURLWithPath: right.path).lastPathComponent
+        }
+        return try await loadSessionCandidates(candidates.map(\.path), interval: 100,
+                                               prioritizeFirst: true, onProgress: onProgress,
+                                               onPartial: onPartial)
+    }
+
+    public static func listAll(
+        inAgentDir agentDir: String, _ onProgress: SessionListProgress? = nil
+    ) async -> [SessionInfo] {
+        (try? await listAll(inAgentDir: agentDir, onProgress, onPartial: { _, _, _ in })) ?? []
+    }
+
+    public func getCwd() -> String { cwd }
+    public func getSessionDir() -> String { sessionDir }
+    public func getSessionId() -> String { sessionId }
+    public func getSessionFile() -> String? { sessionFile }
+    /// The latest disk write error from a source-compatible append method. Cleared by a successful append.
+    public func getLastWriteError() -> String? { state.withLock { $0.lastWriteError } }
+    public func getEntryCount() -> Int { state.withLock { $0.byId.count } }
+    public func getLeafId() -> String? { leafId }
+
+    public func getLeafEntry() -> SessionEntry? {
+        guard let leafId else { return nil }
+        return byId[leafId]
+    }
+
+    public func getEntry(_ id: String) -> SessionEntry? {
+        byId[id]
+    }
+
+    public func getLabel(_ targetId: String) -> String? {
+        labelsById[targetId]
+    }
+
+    public func getHeader() -> SessionHeader? {
+        header
+    }
+
+    public func getEntries() -> [SessionEntry] {
+        entries
+    }
+
+    public func setSessionFile(_ path: String, cwdOverride: String? = nil) {
+        sessionDir = URL(fileURLWithPath: path).deletingLastPathComponent().path
+        loadFromFile(path)
+        state.withLock { st in
+            if let header = st.header {
+                st.cwd = cwdOverride ?? header.cwd
+            }
+        }
+    }
+
+    public func getBranch(_ leafId: String? = nil) -> [SessionEntry] {
+        guard let targetId = leafId ?? self.leafId else { return [] }
+        guard let leaf = byId[targetId] else { return [] }
+        // Collected leaf-first and reversed once: inserting at the front made this
+        // quadratic, and hosts call it on every turn boundary.
+        var path: [SessionEntry] = []
+        var current: SessionEntry? = leaf
+        while let entry = current {
+            path.append(entry)
+            if let parentId = entry.parentId {
+                current = byId[parentId]
+            } else {
+                current = nil
+            }
+        }
+        return Array(path.reversed())
+    }
+
+    public func getTree() -> [SessionTreeNode] {
+        let entries = getEntries()
+        let entryMap = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
+        var childrenByParent: [String: [SessionEntry]] = [:]
+        var roots: [SessionEntry] = []
+
+        for entry in entries {
+            if let parentId = entry.parentId, parentId != entry.id, entryMap[parentId] != nil {
+                childrenByParent[parentId, default: []].append(entry)
+            } else {
+                roots.append(entry)
+            }
+        }
+
+        func buildNode(_ entry: SessionEntry) -> SessionTreeNode {
+            let children = childrenByParent[entry.id] ?? []
+            let sortedChildren = children.sorted {
+                parseTimestamp($0.timestamp) < parseTimestamp($1.timestamp)
+            }
+            let childNodes = sortedChildren.map { buildNode($0) }
+            return SessionTreeNode(entry: entry, children: childNodes, label: labelsById[entry.id])
+        }
+
+        return roots.map { buildNode($0) }
+    }
+
+    public func getChildren(_ parentId: String) -> [SessionEntry] {
+        entries.filter { $0.parentId == parentId }
+    }
+
+    public func buildSessionContext() -> SessionContext {
+        let projection = buildSessionProjection()
+        return SessionContext(messages: projection.messages, thinkingLevel: projection.thinkingLevel, model: projection.model)
+    }
+
+    public func buildContextEntries() -> [SessionEntry] {
+        state.withLock { st in
+            PiSwiftCodingAgent.buildContextEntries(st.entries, st.leafId ?? "null", st.byId)
+        }
+    }
+
+    public func buildSessionProjection() -> SessionProjection {
+        state.withLock { st in
+            PiSwiftCodingAgent.buildSessionProjection(st.entries, st.leafId ?? "null", st.byId)
+        }
+    }
+
+    @discardableResult
+    public func newSession(_ options: NewSessionOptions? = nil) -> String? {
+        let newSessionId = options?.id ?? UUID().uuidString
+        let timestamp = isoNow()
+        return state.withLock { st in
+            let previous = st
+            st.sessionId = newSessionId
+            let header = SessionHeader(
+                type: "session",
+                version: CURRENT_SESSION_VERSION,
+                id: newSessionId,
+                timestamp: timestamp,
+                cwd: st.cwd,
+                parentSession: options?.parentSession,
+                metadata: options?.metadata
+            )
+            st.header = header
+            st.entries = []
+            st.byId = [:]
+            st.labelsById = [:]
+            st.leafId = nil
+
+            if persist {
+                let dir = defaultSessionDir(cwd: st.cwd, sessionDir: st.sessionDir.isEmpty ? nil : st.sessionDir)
+                let fileTimestamp = timestamp.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: ".", with: "-")
+                let file = URL(fileURLWithPath: dir).appendingPathComponent("\(fileTimestamp)_\(newSessionId).jsonl").path
+                st.sessionFile = file
+                do {
+                    try writeSessionLines([encodeSessionHeader(header)], to: file, createExclusive: true)
+                    st.lastWriteError = nil
+                    return file
+                } catch {
+                    st = previous
+                    st.lastWriteError = String(describing: error)
+                    return nil
+                }
+            }
+
+            st.sessionFile = nil
+            return nil
+        }
+    }
+
+    public func startSession(_ initialState: AgentState) {
+        state.withLock { st in
+            if st.header != nil { return }
+            let previous = st
+            let timestamp = isoNow()
+            let header = SessionHeader(type: "session", version: CURRENT_SESSION_VERSION, id: st.sessionId, timestamp: timestamp, cwd: st.cwd, parentSession: nil)
+            st.header = header
+            if persist {
+                ensureSessionFileLocked(&st)
+                if let file = st.sessionFile {
+                    do {
+                        try writeSessionLines([encodeSessionHeader(header)], to: file,
+                                              createExclusive: !FileManager.default.fileExists(atPath: file))
+                        st.lastWriteError = nil
+                    } catch {
+                        st = previous
+                        st.lastWriteError = String(describing: error)
+                    }
+                }
+            }
+        }
+    }
+
+    public func shouldInitializeSession(_ messages: [AgentMessage]) -> Bool {
+        header == nil && !messages.isEmpty
+    }
+
+    @discardableResult
+    public func appendMessage(_ message: AgentMessage) -> String {
+        commitEntry(.message(SessionMessageEntry(id: "", timestamp: isoNow(), message: message)))
+    }
+
+    /// Throw on a failed write while leaving the current branch unchanged.
+    @discardableResult
+    public func appendMessageChecked(_ message: AgentMessage) throws -> String {
+        try commitEntryChecked(.message(SessionMessageEntry(id: "", timestamp: isoNow(), message: message)))
+    }
+
+    @discardableResult
+    public func appendThinkingLevelChange(_ level: String) -> String {
+        commitEntry(.thinkingLevel(ThinkingLevelChangeEntry(id: "", timestamp: isoNow(), thinkingLevel: level)))
+    }
+
+    @discardableResult
+    public func appendModelChange(_ provider: String, _ modelId: String) -> String {
+        commitEntry(.modelChange(ModelChangeEntry(id: "", timestamp: isoNow(), provider: provider, modelId: modelId)))
+    }
+
+    @discardableResult
+    public func appendCompaction(_ summary: String, _ firstKeptEntryId: String?, _ tokensBefore: Int, details: AnyCodable? = nil, fromHook: Bool? = nil, usage: Usage? = nil) -> String {
+        state.withLock { st in
+            let timestamp = isoNow()
+            let projected = PiSwiftCodingAgent.buildSessionProjection(st.entries, st.leafId ?? "null", st.byId)
+            var systemMessage = getCurrentSystemMessage(projected.messages)
+            systemMessage?.timestamp = sessionTimestampMilliseconds(timestamp) ?? 0
+            return (try? commitEntryLocked(&st, .compaction(CompactionEntry(
+                id: "", timestamp: timestamp, summary: summary, firstKeptEntryId: firstKeptEntryId ?? "",
+                tokensBefore: tokensBefore, details: details, fromHook: fromHook, usage: usage,
+                systemMessage: systemMessage
+            )), parent: .leaf)) ?? ""
+        }
+    }
+
+    @discardableResult
+    public func appendUsage(_ kind: String, _ provider: String, _ model: String, _ usage: Usage, note: String? = nil) -> String {
+        commitEntry(.usage(UsageEntry(id: "", timestamp: isoNow(), kind: kind, provider: provider, model: model, usage: usage, note: note)))
+    }
+
+    @discardableResult
+    public func appendContextEdit(_ targetId: String, _ replacement: HookMessageContent?) throws -> String {
+        try state.withLock { st in
+            guard let target = st.byId[targetId] else { throw SessionManagerError.entryNotFound(targetId) }
+            let branch = sessionPath(st.entries, st.leafId ?? "null", st.byId)
+            guard branch.contains(where: { $0.id == targetId }) else {
+                throw SessionManagerError.invalidContextEdit("Entry \(targetId) is not on the active branch")
+            }
+            let editable: Bool
+            switch target {
+            case .customMessage: editable = true
+            case .message(let message):
+                switch message.message {
+                case .user, .assistant, .toolResult: editable = true
+                default: editable = false
+                }
+            default: editable = false
+            }
+            guard editable else {
+                throw SessionManagerError.invalidContextEdit("Entry \(targetId) does not contribute editable model content")
+            }
+            let normalized: HookMessageContent?
+            if case .message(let message) = target, case .text(let text) = replacement {
+                switch message.message {
+                case .assistant, .toolResult: normalized = .blocks([.text(TextContent(text: text))])
+                default: normalized = replacement
+                }
+            } else { normalized = replacement }
+            return try commitEntryLocked(&st, .contextEdit(ContextEditEntry(id: "", timestamp: isoNow(),
+                                                                         targetId: targetId, replacement: normalized)), parent: .leaf)
+        }
+    }
+
+    @discardableResult
+    public func appendBranchSummary(_ fromId: String, _ summary: String, details: AnyCodable? = nil, fromHook: Bool? = nil, usage: Usage? = nil) -> String {
+        commitEntry(.branchSummary(BranchSummaryEntry(id: "", timestamp: isoNow(), fromId: fromId, summary: summary, details: details, fromHook: fromHook, usage: usage)))
+    }
+
+    @discardableResult
+    public func appendCustomEntry(_ customType: String, _ data: [String: Any]) -> String {
+        commitEntry(.custom(CustomEntry(id: "", timestamp: isoNow(), customType: customType, data: AnyCodable(data))))
+    }
+
+    @discardableResult
+    public func appendCustomMessage(_ customType: String, _ content: HookMessageContent, _ display: Bool, details: AnyCodable? = nil) -> String {
+        commitEntry(.customMessage(CustomMessageEntry(id: "", timestamp: isoNow(), customType: customType, content: content, details: details, display: display)))
+    }
+
+    @discardableResult
+    public func appendSessionInfo(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return commitEntry(.sessionInfo(SessionInfoEntry(id: "", timestamp: isoNow(), name: trimmed.isEmpty ? nil : trimmed)))
+    }
+
+    public func getSessionName() -> String? {
+        let entries = getEntries()
+        for entry in entries.reversed() {
+            if case .sessionInfo(let info) = entry, let name = info.name, !name.isEmpty {
+                return name
+            }
+        }
+        return nil
+    }
+
+    @discardableResult
+    public func appendLabelChange(_ targetId: String, _ label: String?) throws -> String {
+        try state.withLock { st in
+            guard st.byId[targetId] != nil else {
+                throw SessionManagerError.entryNotFound(targetId)
+            }
+            return try commitEntryLocked(
+                &st,
+                .label(LabelEntry(id: "", timestamp: isoNow(), targetId: targetId, label: label)),
+                parent: .leaf
+            )
+        }
+    }
+
+    public func branch(_ branchFromId: String) throws {
+        try state.withLock { st in
+            guard st.byId[branchFromId] != nil else {
+                throw SessionManagerError.entryNotFound(branchFromId)
+            }
+            st.leafId = branchFromId
+        }
+    }
+
+    public func resetLeaf() {
+        leafId = nil
+    }
+
+    public func branchWithSummary(_ branchFromId: String?, _ summary: String, details: AnyCodable? = nil, fromHook: Bool? = nil, usage: Usage? = nil) throws -> String {
+        try state.withLock { st in
+            if let branchFromId, st.byId[branchFromId] == nil {
+                throw SessionManagerError.entryNotFound(branchFromId)
+            }
+            let fromId = st.leafId ?? "root"
+            let previousLeafId = st.leafId
+            st.leafId = branchFromId
+            do {
+                return try commitEntryLocked(
+                    &st,
+                    .branchSummary(BranchSummaryEntry(id: "", timestamp: isoNow(), fromId: fromId, summary: summary, details: details, fromHook: fromHook, usage: usage)),
+                    parent: .explicit(branchFromId)
+                )
+            } catch {
+                st.leafId = previousLeafId
+                throw error
+            }
+        }
+    }
+
+    public func createBranchedSession(_ leafId: String) -> String? {
+        let path = getBranch(leafId)
+        if path.isEmpty {
+            return nil
+        }
+
+        var pathWithoutLabels: [SessionEntry] = []
+        var replacementByLabelId: [String: String] = [:]
+        var pendingLabelIds: [String] = []
+        var pathParentId: String?
+        for var entry in path {
+            if entry.type == "label" {
+                pendingLabelIds.append(entry.id)
+                continue
+            }
+            for id in pendingLabelIds { replacementByLabelId[id] = entry.id }
+            pendingLabelIds.removeAll()
+            entry.parentId = pathParentId
+            if case .compaction(var compaction) = entry {
+                if compaction.firstKeptEntryId != compaction.id {
+                    compaction.firstKeptEntryId = replacementByLabelId[compaction.firstKeptEntryId] ?? compaction.firstKeptEntryId
+                }
+                entry = .compaction(compaction)
+            }
+            pathWithoutLabels.append(entry)
+            pathParentId = entry.id
+        }
+        let labelsToWrite = labelsById.filter { id, _ in pathWithoutLabels.contains(where: { $0.id == id }) }
+
+        if persist {
+            let newSessionId = UUID().uuidString
+            let timestamp = isoNow()
+            let fileTimestamp = timestamp.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: ".", with: "-")
+            let newSessionFile = URL(fileURLWithPath: sessionDir).appendingPathComponent("\(fileTimestamp)_\(newSessionId).jsonl").path
+
+            let header = SessionHeader(
+                type: "session",
+                version: CURRENT_SESSION_VERSION,
+                id: newSessionId,
+                timestamp: timestamp,
+                cwd: cwd,
+                parentSession: sessionFile,
+                metadata: self.header?.metadata
+            )
+            var lines = [encodeSessionHeader(header)]
+            for entry in pathWithoutLabels {
+                lines.append(encodeSessionEntry(entry))
+            }
+
+            var parentId = pathWithoutLabels.last?.id
+            for (targetId, label) in labelsToWrite {
+                let labelEntry = LabelEntry(id: generateId(existing: Set(byId.keys)), parentId: parentId, timestamp: isoNow(), targetId: targetId, label: label)
+                lines.append(encodeSessionEntry(.label(labelEntry)))
+                parentId = labelEntry.id
+            }
+
+            do {
+                try writeSessionLines(lines, to: newSessionFile, createExclusive: true)
+            } catch {
+                state.withLock { $0.lastWriteError = String(describing: error) }
+                return nil
+            }
+
+            loadFromFile(newSessionFile)
+            return newSessionFile
+        }
+
+        var newEntries: [SessionEntry] = pathWithoutLabels
+        var parentId = pathWithoutLabels.last?.id
+        for (targetId, label) in labelsToWrite {
+            let labelEntry = LabelEntry(id: generateId(existing: Set(byId.keys)), parentId: parentId, timestamp: isoNow(), targetId: targetId, label: label)
+            newEntries.append(.label(labelEntry))
+            parentId = labelEntry.id
+        }
+        state.withLock { st in
+            st.entries = newEntries
+            rebuildIndexLocked(&st)
+            // v1.5.2 A-THRh: a fork is a new session even without a file.
+            // Keep its branch, but give provider session resources a fresh key.
+            let newId = UUID().uuidString
+            st.sessionId = newId
+            st.header = SessionHeader(type: "session", version: CURRENT_SESSION_VERSION,
+                id: newId, timestamp: isoNow(), cwd: st.cwd,
+                parentSession: nil, metadata: st.header?.metadata)
+        }
+        // An in-memory branch has no file path. Return a success marker so callers
+        // can distinguish it from an unknown leaf ID.
+        return ""
+    }
+
+    /// How a committed entry's `parentId` is resolved inside the lock.
+    private enum ParentResolution: Sendable {
+        /// Chain onto the current leaf (the common case).
+        case leaf
+        /// Use an explicit parent id (branch operations).
+        case explicit(String?)
+    }
+
+    /// Commit an entry as a single atomic transaction.
+    ///
+    /// Id generation, parent linking, in-memory index updates, and the disk append all happen
+    /// under one lock. Doing this piecewise (the previous per-property-accessor approach) let
+    /// two concurrent callers — e.g. the agent-event callback persisting a message while the
+    /// user changes model/thinking level or a hook posts a message — read the same `leafId` and
+    /// commit siblings instead of a chain, silently dropping a branch from the resumed context.
+    @discardableResult
+    private func commitEntry(_ entry: SessionEntry, parent: ParentResolution = .leaf) -> String {
+        (try? commitEntryChecked(entry, parent: parent)) ?? ""
+    }
+
+    @discardableResult
+    private func commitEntryChecked(_ entry: SessionEntry, parent: ParentResolution = .leaf) throws -> String {
+        try state.withLock { try commitEntryLocked(&$0, entry, parent: parent) }
+    }
+
+    /// Locked core of `commitEntry`. Caller must already hold the state lock.
+    @discardableResult
+    private func commitEntryLocked(_ st: inout State, _ entry: SessionEntry, parent: ParentResolution) throws -> String {
+        let previous = st
+        ensureSessionFileLocked(&st)
+
+        var committed = entry
+        committed.id = generateId(existing: Set(st.byId.keys))
+        if case .compaction(var compaction) = committed, compaction.firstKeptEntryId.isEmpty {
+            compaction.firstKeptEntryId = committed.id
+            committed = .compaction(compaction)
+        }
+        switch parent {
+        case .leaf:
+            committed.parentId = st.leafId
+        case .explicit(let parentId):
+            committed.parentId = parentId
+        }
+
+        st.entries.append(committed)
+        st.byId[committed.id] = committed
+        st.leafId = committed.id
+        if case .label(let labelEntry) = committed {
+            st.labelsById[labelEntry.targetId] = labelEntry.label
+        }
+
+        do {
+            if persist, let sessionFile = st.sessionFile {
+                try writeEntryLocked(&st, committed, sessionFile)
+            }
+            st.lastWriteError = nil
+        } catch {
+            st = previous
+            st.lastWriteError = String(describing: error)
+            throw error
+        }
+        return committed.id
+    }
+
+    /// Persist a freshly-committed entry. Caller must already hold the state lock.
+    private func writeEntryLocked(_ st: inout State, _ entry: SessionEntry, _ sessionFile: String) throws {
+        // C46: the first user or assistant message starts the file. Setup entries stay buffered.
+        let hasConversation: Bool
+        if case .message(let msg) = entry {
+            switch msg.message {
+            case .user, .assistant: hasConversation = true
+            default: hasConversation = false
+            }
+        } else {
+            hasConversation = false
+        }
+        if hasConversation && !FileManager.default.fileExists(atPath: sessionFile) {
+            // First conversation message: flush the header and all buffered entries.
+            var lines: [String] = []
+            if let header = st.header { lines.append(encodeSessionHeader(header)) }
+            for buffered in st.entries {
+                lines.append(encodeSessionEntry(buffered))
+            }
+            try writeSessionLines(lines, to: sessionFile, createExclusive: true)
+        } else if FileManager.default.fileExists(atPath: sessionFile) {
+            try writeSessionLines([encodeSessionEntry(entry)], to: sessionFile, createExclusive: false)
+        }
+        // Otherwise (no file yet and not an assistant message): skip writing
+    }
+
+    /// Assign a deferred session file (not yet written to disk). Caller holds the state lock.
+    private func ensureSessionFileLocked(_ st: inout State) {
+        guard persist else { return }
+        if st.sessionFile == nil {
+            let dir = defaultSessionDir(cwd: st.cwd, sessionDir: st.sessionDir.isEmpty ? nil : st.sessionDir)
+            let timestamp = isoNow()
+            let fileTimestamp = timestamp.replacingOccurrences(of: ":", with: "-").replacingOccurrences(of: ".", with: "-")
+            let newSessionFile = URL(fileURLWithPath: dir).appendingPathComponent("\(fileTimestamp)_\(st.sessionId).jsonl").path
+            st.sessionFile = newSessionFile
+            st.header = SessionHeader(type: "session", version: CURRENT_SESSION_VERSION, id: st.sessionId, timestamp: timestamp, cwd: st.cwd, parentSession: nil)
+            // Don't write to disk yet — deferred until the first assistant message arrives.
+        }
+    }
+
+    private func rewriteFile() {
+        guard persist else { return }
+        // Snapshot header + entries atomically, then write outside the lock (atomic replace).
+        let snapshot: (file: String, header: SessionHeader?, entries: [SessionEntry])? = state.withLock { st in
+            guard let file = st.sessionFile else { return nil }
+            return (file, st.header, st.entries)
+        }
+        guard let snapshot else { return }
+        var lines: [String] = []
+        if let header = snapshot.header {
+            lines.append(encodeSessionHeader(header))
+        }
+        for entry in snapshot.entries {
+            lines.append(encodeSessionEntry(entry))
+        }
+        let content = lines.joined(separator: "\n") + "\n"
+        try? content.write(toFile: snapshot.file, atomically: true, encoding: .utf8)
+    }
+
+    private func loadFromFile(_ path: String) {
+        var fileEntries = loadEntriesFromFile(path)
+        let migrated = migrateSessionEntries(&fileEntries)
+        state.withLock { st in
+            st.entries = fileEntries.compactMap { entry -> SessionEntry? in
+                if case .entry(let entry) = entry { return entry }
+                return nil
+            }
+            if let headerEntry = fileEntries.first, case .session(let header) = headerEntry {
+                st.header = header
+                st.sessionId = header.id
+            }
+            st.sessionFile = path
+            rebuildIndexLocked(&st)
+        }
+        if migrated {
+            rewriteFile()
+        }
+    }
+
+    private func rebuildIndex() {
+        state.withLock { rebuildIndexLocked(&$0) }
+    }
+
+    /// Rebuild `byId` / `labelsById` / `leafId` from `entries`. Caller holds the state lock.
+    private func rebuildIndexLocked(_ st: inout State) {
+        st.byId = Dictionary(uniqueKeysWithValues: st.entries.map { ($0.id, $0) })
+        st.labelsById = [:]
+        for entry in st.entries {
+            if case .label(let label) = entry {
+                st.labelsById[label.targetId] = label.label
+            }
+        }
+        st.leafId = st.entries.last?.id
+    }
+}
+
+private func isoNow() -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return formatter.string(from: Date())
+}
+
+/// Read both upstream millisecond timestamps and older Swift second timestamps.
+func sessionTimestampMilliseconds(_ value: String) -> Int64? {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let date = formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+    return date.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
+}
+
+private func parseTimestamp(_ value: String) -> Int64 {
+    sessionTimestampMilliseconds(value) ?? Int64(Date().timeIntervalSince1970 * 1000)
+}
+
+private func generateId(existing: Set<String>) -> String {
+    for _ in 0..<100 {
+        // UUIDv7 starts with a timestamp, so a short ID must use its random tail.
+        let id = String(uuidV7().uuidString.replacingOccurrences(of: "-", with: "").suffix(8))
+        if !existing.contains(id) {
+            return id
+        }
+    }
+    return uuidV7().uuidString
+}
+
+private func uuidV7() -> UUID {
+    // These existing nonthrowing storage APIs must still allocate IDs if the
+    // ordered generator rejects the clock or exhausts its sequence. UUIDv4
+    // preserves identity uniqueness in that exceptional case, without claiming order.
+    if let value = try? PiSwiftAI.uuidv7(), let uuid = UUID(uuidString: value) {
+        return uuid
+    }
+    return UUID()
+}
+
+public func getSessionDirEnvironmentOverride(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+    guard let value = environment[ENV_CODING_AGENT_SESSION_DIR], !value.isEmpty else { return nil }
+    return (value as NSString).expandingTildeInPath
+}
+
+public func getDefaultSessionDir(cwd: String, sessionDir: String? = nil, agentDir: String? = nil) -> String {
+    if let sessionDir, !sessionDir.isEmpty {
+        // v0.68.1: expand `~` in `sessionDir` so portable settings.json values
+        // (e.g., `"sessionDir": "~/sessions"`) work without a shell wrapper.
+        let expanded = (sessionDir as NSString).expandingTildeInPath
+        try? FileManager.default.createDirectory(atPath: expanded, withIntermediateDirectories: true)
+        return expanded
+    }
+    if let sessionDir = getSessionDirEnvironmentOverride() {
+        try? FileManager.default.createDirectory(atPath: sessionDir, withIntermediateDirectories: true)
+        return sessionDir
+    }
+    let resolvedAgentDir = agentDir ?? getAgentDir()
+    let safePath = "--" + cwd.replacingOccurrences(of: "\\", with: "-").replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-") + "--"
+    let dir = URL(fileURLWithPath: resolvedAgentDir).appendingPathComponent("sessions").appendingPathComponent(safePath).path
+    try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    return dir
+}
+
+private func defaultSessionDir(cwd: String, sessionDir: String? = nil) -> String {
+    getDefaultSessionDir(cwd: cwd, sessionDir: sessionDir)
+}
+
+/// Write through one descriptor. If an append fails after a partial write, trim back to the
+/// previous byte offset before the next entry can be committed.
+private func writeSessionLines(_ lines: [String], to path: String, createExclusive: Bool) throws {
+    let data = Data((lines.joined(separator: "\n") + "\n").utf8)
+    let flags: Int32 = createExclusive ? (O_WRONLY | O_CREAT | O_EXCL) : O_WRONLY
+    let descriptor = Darwin.open(path, flags, 0o600)
+    guard descriptor >= 0 else { throw SessionManagerError.writeFailed(path, errno) }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    defer { try? handle.close() }
+    var originalSize: UInt64?
+    do {
+        originalSize = createExclusive ? 0 : try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+    } catch {
+        if createExclusive {
+            try? FileManager.default.removeItem(atPath: path)
+        } else if let originalSize {
+            // `truncate` works even when the file position moved during a failed write.
+            _ = try? handle.truncate(atOffset: originalSize)
+        }
+        throw error
+    }
+}
+
+func encodeSessionHeader(_ header: SessionHeader) -> String {
+    var dict: [String: Any] = [
+        "type": "session",
+        "id": header.id,
+        "timestamp": header.timestamp,
+        "cwd": header.cwd,
+    ]
+    if let version = header.version { dict["version"] = version }
+    if let parentSession = header.parentSession { dict["parentSession"] = parentSession }
+    if let metadata = header.metadata {
+        dict["metadata"] = metadata.mapValues(\.jsonValue)
+    }
+    let data = try? JSONSerialization.data(withJSONObject: dict, options: [])
+    return String(data: data ?? Data(), encoding: .utf8) ?? ""
+}
+
+/// System sections and tool arguments need the second, order-preserving parse.
+private func isSystemMessageLine(_ json: [String: Any]) -> Bool {
+    if json["type"] as? String == "message" {
+        return (json["message"] as? [String: Any])?["role"] as? String == "system"
+    }
+    if json["type"] as? String == "compaction" {
+        return (json["systemMessage"] as? [String: Any])?["role"] as? String == "system"
+    }
+    return false
+}
+
+func encodeSessionEntry(_ entry: SessionEntry) -> String {
+    if case .message(let messageEntry) = entry, case .system = messageEntry.message {
+        let dict = codingAgentSessionEntryJSONObject(entry)
+        var pairs = dict.keys.filter { $0 != "message" }.sorted().map { ($0, OrderedJSON.fromFoundation(dict[$0]!)) }
+        pairs.append(("message", encodeAgentMessageJSON(messageEntry.message)))
+        return OrderedJSON.object(pairs).serialized()
+    }
+    if case .compaction(let compaction) = entry, let system = compaction.systemMessage {
+        let dict = codingAgentSessionEntryJSONObject(entry)
+        var pairs = dict.keys.filter { $0 != "systemMessage" }.sorted().map { ($0, OrderedJSON.fromFoundation(dict[$0]!)) }
+        pairs.append(("systemMessage", encodeAgentMessageJSON(.system(system))))
+        return OrderedJSON.object(pairs).serialized()
+    }
+    let dict = codingAgentSessionEntryJSONObject(entry)
+    let data = try? JSONSerialization.data(withJSONObject: dict, options: [])
+    let text = String(data: data ?? Data(), encoding: .utf8) ?? ""
+    guard jsonObjectCarriesToolArguments(dict), let base = try? OrderedJSON.parse(text) else { return text }
+    switch entry {
+    case .message(let message):
+        return replacingToolArgumentObjects(base, using: replacingJSONMembers(base, with: ["message": encodeAgentMessageJSON(message.message)])).serialized()
+    case .customMessage(let message):
+        if case .blocks(let blocks) = message.content {
+            return replacingToolArgumentObjects(base, using: replacingJSONMembers(base, with: ["content": .array(blocks.map(contentBlockToOrderedJSON))])).serialized()
+        }
+    case .contextEdit(let edit):
+        if case .blocks(let blocks) = edit.replacement, let replacement = base["replacement"] {
+            return replacingToolArgumentObjects(base, using: replacingJSONMembers(base, with: ["replacement": replacingJSONMembers(replacement,
+                with: ["content": .array(blocks.map(contentBlockToOrderedJSON))])])).serialized()
+        }
+    default: break
+    }
+    return text
+}
+
+private func decodeSessionHeader(_ dict: [String: Any]) -> SessionHeader? {
+    guard let id = dict["id"] as? String,
+          let timestamp = dict["timestamp"] as? String else {
+        return nil
+    }
+    let cwd = dict["cwd"] as? String ?? ""
+    let version = dict["version"] as? Int
+    let parentSession = dict["parentSession"] as? String
+    let metadata = (dict["metadata"] as? [String: Any]).map { $0.mapValues(AnyCodable.init) }
+    return SessionHeader(
+        type: "session",
+        version: version,
+        id: id,
+        timestamp: timestamp,
+        cwd: cwd,
+        parentSession: parentSession,
+        metadata: metadata
+    )
+}
+
+private func decodeSessionEntry(_ dict: [String: Any], ordered: OrderedJSON? = nil) -> SessionEntry? {
+    guard let type = dict["type"] as? String else { return nil }
+    let id = dict["id"] as? String ?? ""
+    let parentId = dict["parentId"] as? String
+    let timestamp = dict["timestamp"] as? String ?? isoNow()
+
+    switch type {
+    case "message":
+        guard let messageDict = dict["message"] as? [String: Any],
+              let message = decodeAgentMessage(messageDict, ordered: ordered?["message"]) else { return nil }
+        let entry = SessionMessageEntry(id: id, parentId: parentId, timestamp: timestamp, message: message)
+        return .message(entry)
+    case "thinking_level_change":
+        let level = dict["thinkingLevel"] as? String ?? "off"
+        return .thinkingLevel(ThinkingLevelChangeEntry(id: id, parentId: parentId, timestamp: timestamp, thinkingLevel: level))
+    case "model_change":
+        let provider = dict["provider"] as? String ?? ""
+        let modelId = dict["modelId"] as? String ?? ""
+        return .modelChange(ModelChangeEntry(id: id, parentId: parentId, timestamp: timestamp, provider: provider, modelId: modelId))
+    case "usage":
+        guard let kind = dict["kind"] as? String, let provider = dict["provider"] as? String,
+              let model = dict["model"] as? String, let usage = dict["usage"] as? [String: Any] else { return nil }
+        return .usage(UsageEntry(id: id, parentId: parentId, timestamp: timestamp, kind: kind,
+                                 provider: provider, model: model, usage: usageFromJSONObject(usage), note: dict["note"] as? String))
+    case "compaction":
+        let summary = dict["summary"] as? String ?? ""
+        let firstKeptEntryId = dict["firstKeptEntryId"] as? String ?? ""
+        let tokensBefore = dict["tokensBefore"] as? Int ?? 0
+        let details = dict["details"].map { AnyCodable($0) }
+        let fromHook = jsonBoolean(dict["fromHook"])
+        let systemMessage: SystemMessage?
+        if let systemDict = dict["systemMessage"] as? [String: Any],
+           case .system(let system) = decodeAgentMessage(systemDict, ordered: ordered?["systemMessage"]) {
+            systemMessage = system
+        } else { systemMessage = nil }
+        return .compaction(CompactionEntry(id: id, parentId: parentId, timestamp: timestamp, summary: summary, firstKeptEntryId: firstKeptEntryId, tokensBefore: tokensBefore, details: details, fromHook: fromHook, usage: (dict["usage"] as? [String: Any]).map(usageFromJSONObject), systemMessage: systemMessage))
+    case "context_edit":
+        guard let targetId = dict["targetId"] as? String else { return nil }
+        let replacement: HookMessageContent?
+        if let value = dict["replacement"] as? [String: Any] {
+            if let text = value["content"] as? String { replacement = .text(text) }
+            else if let blocks = value["content"] as? [[String: Any]] {
+                replacement = .blocks(blocks.enumerated().compactMap { index, block in
+                    contentBlockFromJSONObject(block, ordered: ordered?["replacement"]?["content"]?[index])
+                })
+            } else { return nil }
+        } else if dict["replacement"] is NSNull { replacement = nil }
+        else { return nil }
+        return .contextEdit(ContextEditEntry(id: id, parentId: parentId, timestamp: timestamp,
+                                             targetId: targetId, replacement: replacement))
+    case "branch_summary":
+        let summary = dict["summary"] as? String ?? ""
+        let fromId = dict["fromId"] as? String ?? ""
+        let details = dict["details"].map { AnyCodable($0) }
+        let fromHook = jsonBoolean(dict["fromHook"])
+        return .branchSummary(BranchSummaryEntry(id: id, parentId: parentId, timestamp: timestamp, fromId: fromId, summary: summary, details: details, fromHook: fromHook, usage: (dict["usage"] as? [String: Any]).map(usageFromJSONObject)))
+    case "custom":
+        let customType = dict["customType"] as? String ?? ""
+        let data = dict["data"].map { AnyCodable($0) }
+        return .custom(CustomEntry(id: id, parentId: parentId, timestamp: timestamp, customType: customType, data: data))
+    case "custom_message":
+        let customType = dict["customType"] as? String ?? ""
+        let display = jsonBoolean(dict["display"]) ?? true
+        let details = dict["details"].map { AnyCodable($0) }
+        let contentValue = dict["content"]
+        let content: HookMessageContent
+        if let text = contentValue as? String {
+            content = .text(text)
+        } else if let blocks = contentValue as? [Any] {
+            let contentBlocks = blocks.enumerated().compactMap { index, block -> ContentBlock? in
+                guard let dict = block as? [String: Any] else { return nil }
+                return contentBlockFromJSONObject(dict, ordered: ordered?["content"]?[index])
+            }
+            content = .blocks(contentBlocks)
+        } else {
+            content = .text("")
+        }
+        return .customMessage(CustomMessageEntry(id: id, parentId: parentId, timestamp: timestamp, customType: customType, content: content, details: details, display: display))
+    case "label":
+        let targetId = dict["targetId"] as? String ?? ""
+        let label = dict["label"] as? String
+        return .label(LabelEntry(id: id, parentId: parentId, timestamp: timestamp, targetId: targetId, label: label))
+    case "session_info":
+        let name = (dict["name"] as? String).map { stripControlCharacters($0) }
+        return .sessionInfo(SessionInfoEntry(id: id, parentId: parentId, timestamp: timestamp, name: name))
+    default:
+        return nil
+    }
+}
+
+private func decodeAgentMessage(_ dict: [String: Any], ordered: OrderedJSON? = nil) -> AgentMessage? {
+    guard let role = dict["role"] as? String else { return nil }
+    switch role {
+    case "system", "user", "assistant", "toolResult":
+        return messageFromJSONObject(dict, ordered: ordered).map(AgentMessage.init)
+    case "bashExecution", "hookMessage", "branchSummary", "compactionSummary":
+        let payload = dict
+        let timestamp = (dict["timestamp"] as? Int64) ?? Int64(Date().timeIntervalSince1970 * 1000)
+        return .custom(AgentCustomMessage(role: role, payload: AnyCodable(payload), timestamp: timestamp))
+    default:
+        return nil
+    }
+}
+
+private func decodeUsage(_ dict: [String: Any]) -> Usage {
+    usageFromJSONObject(dict)
+}
+
+func codingAgentSessionEntryJSONObject(_ entry: SessionEntry) -> [String: Any] {
+    var dict: [String: Any] = [
+        "type": entry.type,
+        "id": entry.id,
+        "parentId": entry.parentId as Any,
+        "timestamp": entry.timestamp,
+    ]
+
+    switch entry {
+    case .message(let message):
+        dict["message"] = agentMessageToDict(message.message)
+    case .thinkingLevel(let entry):
+        dict["thinkingLevel"] = entry.thinkingLevel
+    case .modelChange(let entry):
+        dict["provider"] = entry.provider
+        dict["modelId"] = entry.modelId
+    case .usage(let entry):
+        dict["kind"] = entry.kind
+        dict["provider"] = entry.provider
+        dict["model"] = entry.model
+        dict["usage"] = usageToJSONObject(entry.usage)
+        if let note = entry.note { dict["note"] = note }
+    case .compaction(let entry):
+        dict["summary"] = entry.summary
+        dict["firstKeptEntryId"] = entry.firstKeptEntryId
+        dict["tokensBefore"] = entry.tokensBefore
+        if let details = entry.details?.jsonValue {
+            dict["details"] = details
+        }
+        if let fromHook = entry.fromHook {
+            dict["fromHook"] = fromHook
+        }
+        if let usage = entry.usage { dict["usage"] = usageToJSONObject(usage) }
+        if let systemMessage = entry.systemMessage { dict["systemMessage"] = encodeAgentMessageDict(.system(systemMessage)) }
+    case .branchSummary(let entry):
+        dict["fromId"] = entry.fromId
+        dict["summary"] = entry.summary
+        if let details = entry.details?.jsonValue {
+            dict["details"] = details
+        }
+        if let fromHook = entry.fromHook {
+            dict["fromHook"] = fromHook
+        }
+        if let usage = entry.usage { dict["usage"] = usageToJSONObject(usage) }
+    case .custom(let entry):
+        dict["customType"] = entry.customType
+        if let data = entry.data?.jsonValue {
+            dict["data"] = data
+        }
+    case .customMessage(let entry):
+        dict["customType"] = entry.customType
+        dict["display"] = entry.display
+        switch entry.content {
+        case .text(let text):
+            dict["content"] = text
+        case .blocks(let blocks):
+            dict["content"] = blocks.map { contentBlockToDict($0) }
+        }
+        if let details = entry.details?.jsonValue {
+            dict["details"] = details
+        }
+    case .contextEdit(let entry):
+        dict["targetId"] = entry.targetId
+        if let replacement = entry.replacement {
+            switch replacement {
+            case .text(let text): dict["replacement"] = ["content": text]
+            case .blocks(let blocks): dict["replacement"] = ["content": blocks.map(contentBlockToDict)]
+            }
+        } else { dict["replacement"] = NSNull() }
+    case .label(let entry):
+        dict["targetId"] = entry.targetId
+        dict["label"] = entry.label as Any
+    case .sessionInfo(let entry):
+        dict["name"] = entry.name as Any
+    }
+
+    return dict
+}
+
+// AgentMessage → dict serialization has a single source of truth in `encodeAgentMessageDict`
+// (AgentMessageEncoding.swift). Delegate so the session-file and session-event encoders can't drift.
+private func agentMessageToDict(_ message: AgentMessage) -> [String: Any] {
+    encodeAgentMessageDict(message)
+}

@@ -1,0 +1,17 @@
+Muse Glimmer 1.5 30B for Apple Silicon (Swift 6.4 + Metal 4)
+Copyright (c) 2026 Alex Pospekhov
+
+All original code, Metal 4 shaders, offline bank packers, benchmark receipts,
+documentation, visuals, and `PiMuseApp/` adaptations in this repository are
+licensed under the MIT + NO CLAUDE License (MITNC-1.0)
+(`SPDX-License-Identifier: LicenseRef-MITNC-1.0`, see `LICENSE`).
+
+Upstream Attributions (original license notices preserved intact):
+- Base Model & DFlash-2 Assistant: Meta (`meta-models/Muse-Glimmer-1.5-30B`,
+  `meta-models/Muse-Glimmer-1.5-30B-assistant`), Apache-2.0.
+- JANGH2 Quantization Donor: OsaurusAI (`OsaurusAI/Muse-Glimmer-1.5-30B-JANGH2`),
+  Apache-2.0.
+- Native Swift Coding Agent Upstream Host (`PiMuseApp/`): derived from
+  `xibbon/PiSwift`, `xibbon/PiSwiftTui`, and `xibbon/MiniTui`, MIT License
+  (upstream notices preserved in `PiMuseApp/PiSwift/LICENSE`,
+  `PiMuseApp/PiSwiftTui/LICENSE`, and `PiMuseApp/MiniTui/LICENSE`).

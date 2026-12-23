@@ -1,0 +1,62 @@
+[
+  {
+    "tag": "abba0_r444",
+    "rate_ids_s": 66.093,
+    "ids": 4374,
+    "post_ms": 66179.87,
+    "wall_ms": 83584.1,
+    "exact": 14,
+    "byte_exact": true,
+    "replays": 5,
+    "changes": 0,
+    "replay_ms": 507.1,
+    "mean_gpu_mhz": 947.3,
+    "mean_watts": 48.85,
+    "build": "original_r444"
+  },
+  {
+    "tag": "abba1_r477",
+    "rate_ids_s": 51.617,
+    "ids": 4374,
+    "post_ms": 84739.89,
+    "wall_ms": 105646.66,
+    "exact": 14,
+    "byte_exact": true,
+    "replays": 0,
+    "changes": 0,
+    "replay_ms": 0.0,
+    "mean_gpu_mhz": 696.0,
+    "mean_watts": 41.42,
+    "build": "experimental_dual_pipe"
+  },
+  {
+    "tag": "abba2_r477",
+    "rate_ids_s": 49.995,
+    "ids": 4374,
+    "post_ms": 87488.43,
+    "wall_ms": 108932.69,
+    "exact": 14,
+    "byte_exact": true,
+    "replays": 0,
+    "changes": 0,
+    "replay_ms": 0.0,
+    "mean_gpu_mhz": 688.0,
+    "mean_watts": 38.15,
+    "build": "experimental_dual_pipe"
+  },
+  {
+    "tag": "abba3_r444",
+    "rate_ids_s": 57.085,
+    "ids": 4374,
+    "post_ms": 76623.06,
+    "wall_ms": 96705.34,
+    "exact": 14,
+    "byte_exact": true,
+    "replays": 5,
+    "changes": 0,
+    "replay_ms": 581.44,
+    "mean_gpu_mhz": 790.3,
+    "mean_watts": 40.95,
+    "build": "original_r444"
+  }
+]

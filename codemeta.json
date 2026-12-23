@@ -1,0 +1,23 @@
+{
+  "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
+  "@type": "SoftwareSourceCode",
+  "name": "muse-glimmer-apple-silicon",
+  "description": "Native Swift 6.4 and Metal 4 inference engine, lossless lane-packing tools, and PiSwift coding agent for Meta Muse Glimmer 1.5 30B on Apple Silicon.",
+  "version": "1.0.0",
+  "license": "https://github.com/alexpospekhov/muse-glimmer-apple-silicon/blob/main/LICENSE",
+  "codeRepository": "https://github.com/alexpospekhov/muse-glimmer-apple-silicon",
+  "programmingLanguage": ["Swift", "Metal Shading Language", "Python"],
+  "operatingSystem": "macOS 26+",
+  "author": [
+    {
+      "@type": "Person",
+      "@id": "https://orcid.org/0009-0006-0382-4576",
+      "givenName": "Alex",
+      "familyName": "Pospekhov"
+    }
+  ],
+  "isBasedOn": [
+    "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B",
+    "https://huggingface.co/OsaurusAI/Muse-Glimmer-1.5-30B-JANGH2"
+  ]
+}
