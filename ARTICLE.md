@@ -25,7 +25,7 @@ Muse is dense, reversing that tradeoff. Position five uses the exact same feed-f
 I built the text decoder in Swift 6.4 and Metal 4 with zero Python or MLX at runtime, packing both the 2-bit JANGH2 MLP weights (`Muse-MMA-v1`, 4.8 GB) and the 261 Q8 attention and head projections (`q8-bank`, 5.7 GB) into Apple9 8x8 SIMD-group lane order with zero re-quantization. Inside `Shaders/MuseMetal4Variants.metal`, each lane fetches a `half2` pair of candidate activations in one load, decodes four 2-bit JANGH2 weights per byte through a 256-entry `half4` lookup table, and accumulates both gate and up projections in `simdgroup_multiply_accumulate`:
 
 ```metal
-// Excerpt from Shaders/MuseMetal4Variants.metal (2-bit JANGH2 MLP, paired activation load)
+// Shaders/MuseMetal4Variants.metal (2-bit JANGH2 MLP, paired load)
 #pragma unroll
 for (uint j = 0; j < 4; j++) {
     simdgroup_half8x8 v[2];
@@ -40,10 +40,12 @@ for (uint j = 0; j < 4; j++) {
         #pragma unroll
         for (uint h = 0; h < 2; h++) {
             simdgroup_half8x8 w;
-            w.thread_elements()[0] = ga[2 * h]; w.thread_elements()[1] = ga[2 * h + 1];
+            w.thread_elements()[0] = ga[2 * h];
+            w.thread_elements()[1] = ga[2 * h + 1];
             simdgroup_multiply_accumulate(g[t], w, v[h], g[t]);
             if (Pair) {
-                w.thread_elements()[0] = ua[2 * h]; w.thread_elements()[1] = ua[2 * h + 1];
+                w.thread_elements()[0] = ua[2 * h];
+                w.thread_elements()[1] = ua[2 * h + 1];
                 simdgroup_multiply_accumulate(u[t], w, v[h], u[t]);
             }
         }
@@ -92,7 +94,7 @@ Pooling decode time by build, the experimental kernels **lost 17.1% in full deco
 
 ## Turning the kept runtime into a daily coding agent
 
-With the original kernels retained, host overhead and cold prompt waits mattered more than another half-millisecond inside Metal. Most local setups run an agent in Node.js or Python talking to a separate inference server over localhost HTTP. Instead, I adapted [xibbon/PiSwift](https://github.com/xibbon/PiSwift), `PiSwiftTui`, and `MiniTui`, the MIT-licensed Swift port of Mario Zechner’s `pi-coding-agent` (`pi-mono`), which upstream only talks to cloud APIs, and wired `PiSwiftMuse` directly into the same process. That gave me one native binary with direct `MTLBuffer` access and zero Node.js, Python, or HTTP bridge.
+With the original kernels retained, host overhead and cold prompt waits mattered more than another half-millisecond inside Metal. Most local setups run an agent in Node.js or Python talking to a separate inference server over localhost HTTP. Instead, I adapted [xibbon/PiSwift](https://github.com/xibbon/PiSwift), `PiSwiftTui`, and `MiniTui`, the MIT-licensed Swift port of Mario Zechner’s [pi-coding-agent](https://github.com/badlogic/pi-mono) (`pi-mono`), which upstream only talks to cloud APIs, and wired `PiSwiftMuse` directly into the same process. That gave me one native binary with direct `MTLBuffer` access and zero Node.js, Python, or HTTP bridge.
 
 Adapting `PiSwift` for a local 30B Metal 4 engine required three concrete changes inside the host itself. First, I implemented Muse’s native `chat_template` router for `to=self` reasoning, `to=user` answers, and `<atem:function_calls>` tool calls, paired with a zero-reset repetition loop guard and updatable TUI tool cards so streamed tool headers do not freeze empty. Second, I replaced upstream’s 23,847-line static `ModelsData.swift` dictionary literal with a bundled `models-data.json` file, removing the `-Onone` workaround that had stalled Swift 6.4 Release builds past 180 s; full Release WMO `-O` dropped to 76.9 s and the binary shrank from 76.1 MB to 69 MB. Third, I added a zero-`sudo` two-line IOKit HUD reading `IOAccelerator` GPU utilization and Apple Silicon HID temperature, which immediately exposed why background `xcodebuild` runs were dropping M3 Max GPU clocks from 1,398 MHz to 800 MHz and cutting decode speed by 43%. Full adaptation details live in [PiMuseApp/README.md](https://github.com/alexpospekhov/muse-glimmer-apple-silicon/blob/main/PiMuseApp/README.md).
 
@@ -104,7 +106,7 @@ To test cold restarts, I restarted the Swift coding agent from scratch and asked
 
 ## How this was measured and open limits
 
-Source code for the standalone `MuseMetal4` library, native `PiMuseApp` coding agent, offline lossless packers, and primary receipts lives in [alexpospekhov/muse-glimmer-apple-silicon](https://github.com/alexpospekhov/muse-glimmer-apple-silicon) under `MITNC-1.0` (`LicenseRef-MITNC-1.0`, with upstream MIT notices preserved in `PiMuseApp/`). Pre-packed Metal 4 banks (`Muse-MMA-v1` and `q8-bank`, 10.5 GB total) with `SHA256SUMS` live in [alexpospekhov/Muse-Glimmer-1.5-30B-Apple-Silicon-Metal4](https://huggingface.co/alexpospekhov/Muse-Glimmer-1.5-30B-Apple-Silicon-Metal4) under `MITNC-1.0` alongside [OsaurusAI’s JANGH2 checkpoint](https://huggingface.co/OsaurusAI/Muse-Glimmer-1.5-30B-JANGH2) inside the [Muse Glimmer 1.5 30B for Apple Silicon collection](https://huggingface.co/collections/alexpospekhov/muse-glimmer-15-30b-for-apple-silicon-6b2b93f120d78c844d93f5b9).
+Source code for the standalone `MuseMetal4` library, native `PiMuseApp` coding agent, offline lossless packers, and primary receipts lives in [alexpospekhov/muse-glimmer-apple-silicon](https://github.com/alexpospekhov/muse-glimmer-apple-silicon) under [MITNC-1.0](https://github.com/the-shop/mitnc) (`LicenseRef-MITNC-1.0`, with upstream MIT notices preserved in `PiMuseApp/`). Pre-packed Metal 4 banks (`Muse-MMA-v1` and `q8-bank`, 10.5 GB total) with `SHA256SUMS` live in [alexpospekhov/Muse-Glimmer-1.5-30B-Apple-Silicon-Metal4](https://huggingface.co/alexpospekhov/Muse-Glimmer-1.5-30B-Apple-Silicon-Metal4) under `MITNC-1.0` alongside [OsaurusAI’s JANGH2 checkpoint](https://huggingface.co/OsaurusAI/Muse-Glimmer-1.5-30B-JANGH2) inside the [Muse Glimmer 1.5 30B for Apple Silicon collection](https://huggingface.co/collections/alexpospekhov/muse-glimmer-15-30b-for-apple-silicon-6b2b93f120d78c844d93f5b9).
 
 All measurements ran on one 48 GB M3 Max MacBook Pro (40-core GPU) on macOS 27.3, Xcode 27.3, and Swift 6.4. Five tests stay separate and should not be blended: the 21-minute panel at 78.16 IDs/s, the 4-run ABBA check at -17.1%, the cold SSD restore at 88.3 ms and 101.53 / 97.33 tokens/s, the 45-second Ghostty video at 109.66 tokens/s on its table turn, and a separate 20-task coding-agent evaluation where the agent passed 16 of 20 tasks at 82.8 median tokens/s with one function-calling example averaging 128.3 tokens/s. The 524,288 logical cap sets ring geometry and growth limits rather than establishing a full-window test, and v1.0 is text-only without the vision tower.
 
@@ -112,7 +114,7 @@ All measurements ran on one 48 GB M3 Max MacBook Pro (40-core GPU) on macOS 27.3
 
 I missed my sustained target. Across the full English panel, Muse averaged 5.47 new token IDs every 70 milliseconds. Reaching 100 IDs/s at that round cost required seven.
 
-Early in the project, I tested whether the trained model could be slimmed down post-hoc. On Meta’s BF16 weights on CPU, Block 34 produced the smallest relative residual shift among the 52 full Transformer blocks on my sample, yet bypassing just that single block still changed 5 of 63 next-token choices. That aligns with [LayerSkip](https://huggingface.co/blog/layerskip): skipping layers in a model trained to use all of them degrades output, whereas training early layers to predict next tokens changes what early exit can buy. Retraining a different architecture remains untested here.
+Early in the project, I tested whether the trained model could be slimmed down post-hoc. On Meta’s BF16 weights on CPU, Block 34 produced the smallest relative residual shift among the 52 full Transformer blocks on my sample, yet bypassing just that single block still changed 5 of 63 next-token choices. That aligns with [LayerSkip](https://huggingface.co/papers/2404.16710): skipping layers in a model trained to use all of them degrades output, whereas training early layers to predict next tokens changes what early exit can buy. Retraining a different architecture remains untested here.
 
 Inside Xcode, I could choose which two activations sat side by side in a Metal register lane and whether global KV started at 32K or 512K. Before I opened the editor, someone else chose 52 dense layers, feed-forward widths of 19,968, and a training objective that never priced a 70-millisecond round on a laptop.
 
