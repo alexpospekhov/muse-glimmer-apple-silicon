@@ -12,7 +12,7 @@
   <a href="#measured-benchmarks-on-m3-max">Benchmarks</a> ·
   <a href="#native-coding-agent">PiMuseApp</a> ·
   <a href="./experiments/apple9-dual-pipe/README.md">Dual-Pipe Study</a> ·
-  <a href="https://huggingface.co/blog/alexpospekhov/muse-glimmer-30b-apple-silicon">Technical Article</a>
+  <a href="./ARTICLE.md">Technical Article</a>
 </p>
 
 ---
