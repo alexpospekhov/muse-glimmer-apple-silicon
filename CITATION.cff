@@ -11,7 +11,11 @@ url: "https://huggingface.co/alexpospekhov/Muse-Glimmer-1.5-30B-Apple-Silicon-Me
 license-url: "https://github.com/alexpospekhov/muse-glimmer-apple-silicon/blob/main/LICENSE"
 version: "1.0.0"
 date-released: "2026-12-23"
+doi: "10.5281/zenodo.25564489"
 identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25564489"
+    description: "Zenodo archive of alexpospekhov/muse-glimmer-apple-silicon v1.0.0"
   - type: doi
     value: "10.57967/hf/12737"
     description: "Hugging Face pre-packed Metal 4 weight banks (Muse-Glimmer-1.5-30B-Apple-Silicon-Metal4)"
